@@ -1,0 +1,103 @@
+# This workflow will build odo run tests on IBM Kubernetes cluster
+#
+# To configure this workflow:
+#
+# 2. Setup secrets in your repository: IBM_CLOUD_API_KEY and IKS_CLUSTER_ID
+# 3. Change the values for the IBM_CLOUD_REGION and IBM_CLOUD_RESOURCE_GROUP
+
+name: Build and Test on IKS
+
+on:
+  push:
+    paths:
+    - 'cmd/**'
+    - 'pkg/**'
+    - 'go.mod'
+    - 'go.sum'
+    - '.github/workflows/tests.yml'
+
+# Environment variables available to all jobs and steps in this workflow
+env:
+  GITHUB_SHA: ${{ github.sha }}
+  IBM_CLOUD_API_KEY: ${{ secrets.IBM_CLOUD_API_KEY }}
+  IBM_CLOUD_REGION: eu-de
+  IKS_CLUSTER_ID: ${{ secrets.IBM_CLOUD_OPENSHIFT_CLUSTER }}
+  IBM_CLOUD_RESOURCE_GROUP: odo-phmartin-openshift-group
+  IKS_CLUSTER_ENDPOINT: ${{ secrets.IBM_CLOUD_OPENSHIFT_CLUSTER_ENDPOINT }}
+
+jobs:
+#  integration-tests-linux:
+#    name: Run integration tests on Linux
+#    runs-on: ubuntu-latest
+#    steps:
+#
+#    - name: Checkout
+#      uses: actions/checkout@v2
+#
+#    - name: Setup Go
+#      uses: actions/setup-go@v2
+#      with:
+#        go-version: '^1.15.1'
+#    
+#    - name: Build odo
+#      run: make install
+#
+#    - name: Install IBM Cloud CLI
+#      run: |
+#        curl -fsSL https://clis.cloud.ibm.com/install/linux | sh
+#        ibmcloud --version
+#        ibmcloud config --check-version=false
+#        ibmcloud plugin install -f kubernetes-service
+#
+#    - name: Authenticate with IBM Cloud CLI
+#      run: |
+#        ibmcloud login --apikey "${IBM_CLOUD_API_KEY}" -r "${IBM_CLOUD_REGION}" -g "${IBM_CLOUD_RESOURCE_GROUP}"
+#
+#    - name: Connect to Openshift cluster
+#      run: |
+#        ibmcloud ks cluster config --cluster ${IKS_CLUSTER_ID} --admin
+#        ENDPOINT="$(kubectl config view -o jsonpath='{range .clusters[0]}{.cluster.server}{end}')"
+#        oc login -u apikey -p ${IBM_CLOUD_API_KEY} --server=${ENDPOINT}
+#
+#    - name: Run Integration tests
+#      run: |
+#        make test-integration
+#        make test-integration-devfile
+#        make test-operator-hub 
+#        make test-cmd-login-logout
+#        make test-cmd-project
+#        make test-e2e-devfile
+#
+  integration-tests-windows:
+    name: Run integration tests on Windows
+    runs-on: windows-latest
+    steps:
+
+    - name: Checkout
+      uses: actions/checkout@v2
+
+    - name: Install CLI tools from OpenShift Mirror
+      uses: redhat-actions/openshift-tools-installer@v1
+      with:
+        source: "mirror"
+        oc: "latest"
+
+    - name: Connect to Openshift cluster
+      run: |
+        oc login -u apikey -p "$env:IBM_CLOUD_API_KEY" --server "$env:IKS_CLUSTER_ENDPOINT"
+    - name: Setup Go
+      uses: actions/setup-go@v2
+      with:
+        go-version: '^1.15.1'
+    
+    - name: Build odo
+      run: make install
+
+    - name: Run Integration tests
+      run: |
+        make test-integration
+        make test-integration-devfile
+        make test-operator-hub 
+        make test-cmd-login-logout
+        make test-cmd-project
+        make test-e2e-devfile
