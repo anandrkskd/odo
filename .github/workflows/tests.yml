@@ -22,7 +22,7 @@ env:
   IBM_CLOUD_API_KEY: ${{ secrets.IBM_CLOUD_API_KEY }}
   IBM_CLOUD_REGION: eu-de
   IKS_CLUSTER_ID: ${{ secrets.IBM_CLOUD_OPENSHIFT_CLUSTER }}
-  IBM_CLOUD_RESOURCE_GROUP: odo-phmartin-openshift-group
+  IBM_CLOUD_RESOURCE_GROUP: odo-test-group
   IKS_CLUSTER_ENDPOINT: ${{ secrets.IBM_CLOUD_OPENSHIFT_CLUSTER_ENDPOINT }}
 
 jobs:
