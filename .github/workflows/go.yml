@@ -1,4 +1,4 @@
-name: Go
+name: odo-unit-test
 
 on:
   push:
@@ -22,4 +22,6 @@ jobs:
         go-version: 1.15
 
     - name: Unit Test
-      run: make test
+      run: |
+        make test
+        make validate
