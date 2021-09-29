@@ -23,8 +23,3 @@ jobs:
 
     - name: Unit Test
       run: make test
-      
-    - name: check bash works on windows
-      if:   matrix.os == 'windows-latest'
-      shell: bash
-      run:  sh ./scripts/openshiftci-presubmit-unittests.sh
