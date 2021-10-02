@@ -28,17 +28,17 @@ jobs:
     # - name: Unit Test
     #   run: |
     #     make test
-    # - name: gofmt Test
-    #   run: |
-    #     make goget-tools
+    - name: gofmt Test
+      run: |
+        make goget-tools
     # - name: gofmt Test
     #   shell: bash
     #   run: |   
     #     make gofmt 
-    - name: check-fit Test
-      shell: bash
-      run: |   
-        make check-fit
+    # - name: check-fit Test
+    #   shell: bash
+    #   run: |   
+    #     make check-fit
     # - name: check-vendor Test
     #   run: |    
     #     make check-vendor
