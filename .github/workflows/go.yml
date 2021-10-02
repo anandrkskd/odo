@@ -29,13 +29,12 @@ jobs:
     #   run: |
     #     make test
     - name: gofmt Test
-      shell: bash
       run: |
         make goget-tools
-    - name: gofmt Test
-      shell: bash
-      run: |   
-        make gofmt 
+    # - name: gofmt Test
+    #   shell: bash
+    #   run: |   
+    #     make gofmt 
     - name: check-fit Test
       shell: bash
       run: |   
