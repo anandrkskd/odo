@@ -25,28 +25,33 @@ jobs:
       with:
         go-version: 1.15
 
-    - name: Unit Test
+    # - name: Unit Test
+    #   run: |
+    #     make test
+    - name: gofmt Test
+      shell: bash
       run: |
-        make test
-    # - name: gofmt Test
-    #   shell: bash
-    #   run: |   
-    #     make gofmt 
-    # - name: check-fit Test
-    #   run: |   
-    #     make check-fit
-    - name: check-vendor Test
-      run: |    
-        make check-vendor
-    - name: vet Test
-      run: |    
-        make vet 
-    - name: validate-vendor-licenses Test
-      run: |
-        make validate-vendor-licenses
-    - name: sec Test
-      run: |
-        make sec
+        make goget-tools
+    - name: gofmt Test
+      shell: bash
+      run: |   
+        make gofmt 
+    - name: check-fit Test
+      shell: bash
+      run: |   
+        make check-fit
+    # - name: check-vendor Test
+    #   run: |    
+    #     make check-vendor
+    # - name: vet Test
+    #   run: |    
+    #     make vet 
+    # - name: validate-vendor-licenses Test
+    #   run: |
+    #     make validate-vendor-licenses
+    # - name: sec Test
+    #   run: |
+    #     make sec
     - name: golint Test
       run: | 
         make golint
