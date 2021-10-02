@@ -12,7 +12,11 @@ jobs:
     runs-on: ${{matrix.os}} 
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest]
+        os: [windows-latest]
+    # runs-on: ${{matrix.os}} 
+    # strategy:
+    #   matrix:
+    #     os: [ubuntu-latest, windows-latest, macOS-latest]
     steps:
     - uses: actions/checkout@v2
 
@@ -24,4 +28,24 @@ jobs:
     - name: Unit Test
       run: |
         make test
-        make validate
+    - name: gofmt Test
+      run: |   
+        make gofmt 
+    - name: check-fit Test
+      run: |   
+        make check-fit
+    - name: check-vendor Test
+      run: |    
+        make check-vendor
+    - name: vet Test
+      run: |    
+        make vet 
+    - name: validate-vendor-licenses Test
+      run: |
+        make validate-vendor-licenses
+    - name: sec Test
+      run: |
+        make sec
+    - name: golint Test
+      run: | 
+        make golint
