@@ -32,9 +32,9 @@ jobs:
     #   shell: bash
     #   run: |   
     #     make gofmt 
-    - name: check-fit Test
-      run: |   
-        make check-fit
+    # - name: check-fit Test
+    #   run: |   
+    #     make check-fit
     - name: check-vendor Test
       run: |    
         make check-vendor
