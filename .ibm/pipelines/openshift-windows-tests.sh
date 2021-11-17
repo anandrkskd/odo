@@ -1,0 +1,59 @@
+#!/bin/bash
+
+GIT_PR_NUMBER="$1"
+BUILD_NUMBER="$2"
+API_KEY="$3"
+IBM_OPENSHIFT_ENDPOINT="$4"
+LOGFILE="pr-${GIT_PR_NUMBER}-windows-tests-${BUILD_NUMBER}"
+
+#check if build already exists
+if [ -d "$BUILD_NUMBER" ]; then
+    rm -rf $BUILD_NUMBER
+fi
+
+git clone https://github.com/openshift/odo $BUILD_NUMBER
+
+pushd $BUILD_NUMBER
+
+git fetch -v origin pull/${GIT_PR_NUMBER}/head:pr${GIT_PR_NUMBER}
+git checkout main
+git merge pr${GIT_PR_NUMBER} --no-edit
+
+#setup GO ENV variables
+
+# Create a bin directory whereever script runs. This will be where all binaries that need to be in PATH will reside.
+mkdir bin artifacts
+# Change the default location of go bin directory (without affecting GOPATH). This is where compiled binaries will end up by default
+# for eg go get ginkgo later on will produce ginkgo binary in GOBIN
+export GOBIN="$(pwd)/bin"
+export GOBIN_TEMP=$GOBIN
+# Set kubeconfig to current dir. This ensures no clashes with other test runs
+export KUBECONFIG="$(pwd)/config"
+export ARTIFACT_DIR=${ARTIFACT_DIR:-"$(pwd)/artifacts"}
+export CUSTOM_HOMEDIR=$ARTIFACT_DIR
+export WORKDIR=${WORKDIR:-"$(pwd)"}
+export GOCACHE=$(pwd)/.gocache && mkdir $GOCACHE
+export PATH=$PATH:$GOBIN
+
+export SKIP_USER_LOGIN_TESTS="true"
+
+oc login -u apikey -p "${API_KEY}" "${IBM_OPENSHIFT_ENDPOINT}"
+
+#run the tests
+(
+    set -e
+    make install
+    make test-integration
+    make test-integration-devfile
+    make test-operator-hub
+    make test-cmd-login-logout
+    make test-cmd-project
+    make test-e2e-devfile
+) |& tee "/tmp/${LOGFILE}"
+
+#cleanup the cloned repo
+popd
+
+if [ -d "$BUILD_NUMBER" ]; then
+    rm -rf $BUILD_NUMBER
+fi
