@@ -4,7 +4,7 @@ GIT_PR_NUMBER="$1"
 BUILD_NUMBER="$2"
 API_KEY="$3"
 IBM_OPENSHIFT_ENDPOINT="$4"
-LOGFILE="pr-${GIT_PR_NUMBER}-windows-tests-${BUILD_NUMBER}"
+LOGFILE="$5"
 
 #check if build already exists
 if [ -d "$BUILD_NUMBER" ]; then
