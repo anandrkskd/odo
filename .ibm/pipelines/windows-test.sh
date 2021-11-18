@@ -11,7 +11,7 @@ LOGFILE="pr-${GIT_PR_NUMBER}-windows-tests-${BUILD_NUMBER}"
 sshpass -p $PASS scp  ./.ibm/pipelines/openshift-windows-tests.sh    Administrator@161.156.170.160:/tmp/openshift-windows-tests.sh
 
 #execute test from the test script
-sshpass -p $PASS ssh Administrator@161.156.170.160 -o StrictHostKeyChecking=no /tmp/openshift-windows-tests.sh ${GIT_PR_NUMBER} ${BUILD_NUMBER} ${API_KEY} ${IBM_OPENSHIFT_ENDPOINT} ${LOGFILE}
+sshpass -p $PASS ssh Administrator@161.156.170.160 -o StrictHostKeyChecking=no `sh /tmp/openshift-windows-tests.sh ${GIT_PR_NUMBER} ${BUILD_NUMBER} ${API_KEY} ${IBM_OPENSHIFT_ENDPOINT} ${LOGFILE}`
 
 # save log
 sshpass -p $PASS scp   Administrator@161.156.170.160:/tmp/${LOGFILE}   ${pwd}/${LOGFILE}    
