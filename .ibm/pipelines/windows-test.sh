@@ -1,9 +1,7 @@
 #!/bin/bash 
+set -x
 apt-get update -y
 apt-get install -y sshpass
-source .ibm/pipelines/functions.sh
-install_ibmcloud cloud-object-storage
-install_gh
 
 LOGFILE="pr-${GIT_PR_NUMBER}-windows-tests-${BUILD_NUMBER}"
 
@@ -14,8 +12,11 @@ sshpass -p $PASS scp  ./.ibm/pipelines/openshift-windows-tests.sh    Administrat
 sshpass -p $PASS ssh Administrator@161.156.170.160 -o StrictHostKeyChecking=no /tmp/openshift-windows-tests.sh "${GIT_PR_NUMBER}" "${BUILD_NUMBER}" "${API_KEY}" "${IBM_OPENSHIFT_ENDPOINT}" "${LOGFILE}"
 
 # save log
+source .ibm/pipelines/functions.sh
+install_ibmcloud cloud-object-storage
+install_gh
 sshpass -p $PASS scp   Administrator@161.156.170.160:/tmp/${LOGFILE}   ${pwd}/${LOGFILE}    
-save_logs "${LOGFILE}" "OpenShift Windwos Tests"
+save_logs "${LOGFILE}" "OpenShift Windows Tests"
 
 # cleanup 
 sshpass -p $PASS ssh Administrator@161.156.170.160    -o StrictHostKeyChecking=no rm -rf /tmp/openshift-windows-tests.sh 
