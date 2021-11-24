@@ -6,10 +6,10 @@ apt-get install -y sshpass
 LOGFILE="pr-${GIT_PR_NUMBER}-windows-tests-${BUILD_NUMBER}"
 
 #copy test script inside /tmp/
-sshpass -p $PASS scp  ./.ibm/pipelines/openshift-windows-tests.sh    Administrator@161.156.170.160:/tmp/openshift-windows-tests.sh
+sshpass -p $PASS scp  ./.ibm/pipelines/openshift-windows-tests.sh    Administrator@161.156.170.160:/tmp/openshift-windows-tests-${BUILD_NUMBER}.sh
 
 #execute test from the test script
-sshpass -p $PASS ssh Administrator@161.156.170.160 -o StrictHostKeyChecking=no /tmp/openshift-windows-tests.sh "${GIT_PR_NUMBER}" "${BUILD_NUMBER}" "${API_KEY}" "${IBM_OPENSHIFT_ENDPOINT}" "${LOGFILE}"
+sshpass -p $PASS ssh Administrator@161.156.170.160 -o StrictHostKeyChecking=no /tmp/openshift-windows-tests-${BUILD_NUMBER}.sh "${GIT_PR_NUMBER}" "${BUILD_NUMBER}" "${API_KEY}" "${IBM_OPENSHIFT_ENDPOINT}" "${LOGFILE}" "${REPO}"
 
 # save log
 source .ibm/pipelines/functions.sh

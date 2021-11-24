@@ -5,13 +5,14 @@ BUILD_NUMBER="$2"
 API_KEY="$3"
 IBM_OPENSHIFT_ENDPOINT="$4"
 LOGFILE="$5"
+REPO="$6"
 
 #check if build already exists
 if [ -d "$BUILD_NUMBER" ]; then
     rm -rf $BUILD_NUMBER
 fi
 
-git clone https://github.com/openshift/odo $BUILD_NUMBER
+git clone $REPO $BUILD_NUMBER
 
 pushd $BUILD_NUMBER
 
