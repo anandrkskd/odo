@@ -20,6 +20,6 @@ save_logs "${LOGFILE}" "OpenShift Windows Tests"
 RESULT=`sshpass -p $PASS ssh Administrator@161.156.170.160 -o StrictHostKeyChecking=no echo "/tmp/${BUILD_NUMBER}-exit_status"`
 
 # cleanup 
-sshpass -p $PASS ssh Administrator@161.156.170.160    -o StrictHostKeyChecking=no rm -rf /tmp/openshift-windows-tests.sh 
+sshpass -p $PASS ssh Administrator@161.156.170.160    -o StrictHostKeyChecking=no rm -rf /tmp/openshift-windows-tests-${BUILD_NUMBER}.sh
 
 exit ${RESULT}
