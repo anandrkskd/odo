@@ -52,6 +52,7 @@ oc login -u apikey -p "${API_KEY}" "${IBM_OPENSHIFT_ENDPOINT}"
     make test-e2e-devfile
 ) |& tee "/tmp/${LOGFILE}"
 
+echo ${PIPESTATUS[0]} > "/tmp/${BUILD_NUMBER}-exit_status"
 #cleanup the cloned repo
 popd
 
