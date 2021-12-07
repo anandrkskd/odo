@@ -42,10 +42,10 @@ oc login -u apikey -p "${API_KEY}" "${IBM_OPENSHIFT_ENDPOINT}"
 
 #run the tests
 # (
-    set -e
+    #set -e
     make install
-    make test-integration
-    make test-integration-devfile
+    make test-integration-devfile 
+    make test-integration 
     make test-operator-hub
     make test-cmd-login-logout
     make test-cmd-project
