@@ -7,17 +7,22 @@ IBM_OPENSHIFT_ENDPOINT="$4"
 LOGFILE="$5"
 REPO="$6"
 
-
 checkAndExit() {
-  if [ $? -ne 0 ]; then
-    exit 1
-  fi
+    if [ $? -ne 0 ]; then
+        exit 1
+    fi
 }
 
-#check if build already exists
-if [ -d "$BUILD_NUMBER" ]; then
-    rm -rf $BUILD_NUMBER
-fi
+cleanup() {
+    #cleanup the cloned repo
+    popd
+    #check if build already exists
+    if [ -d "$BUILD_NUMBER" ]; then
+        rm -rf $BUILD_NUMBER
+    fi
+}
+
+cleanup
 
 git clone $REPO $BUILD_NUMBER
 
@@ -58,10 +63,6 @@ oc login -u apikey -p "${API_KEY}" "${IBM_OPENSHIFT_ENDPOINT}"
     make test-e2e-devfile || checkAndExit
 ) |& tee "/tmp/${LOGFILE}"
 
-echo ${PIPESTATUS[0]} > "/tmp/${BUILD_NUMBER}-exit_status"
-#cleanup the cloned repo
-popd
+echo ${PIPESTATUS[0]} >"/tmp/${BUILD_NUMBER}-exit_status"
 
-if [ -d "$BUILD_NUMBER" ]; then
-    rm -rf $BUILD_NUMBER
-fi
+cleanup
