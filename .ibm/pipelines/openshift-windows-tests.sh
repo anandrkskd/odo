@@ -8,7 +8,8 @@ LOGFILE="$5"
 REPO="$6"
 
 checkAndExit() {
-    echo ${PIPESTATUS[0]} >"/tmp/${BUILD_NUMBER}-exit_status"
+    
+    echo 1 >"/tmp/${BUILD_NUMBER}-exit_status"
     if [ $? -ne 0 ]; then
         exit 0
     fi
