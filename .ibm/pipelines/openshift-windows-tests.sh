@@ -7,6 +7,13 @@ IBM_OPENSHIFT_ENDPOINT="$4"
 LOGFILE="$5"
 REPO="$6"
 
+
+checkAndExit() {
+  if [ $? -ne 0 ]; then
+    exit 1
+  fi
+}
+
 #check if build already exists
 if [ -d "$BUILD_NUMBER" ]; then
     rm -rf $BUILD_NUMBER
@@ -41,16 +48,15 @@ export SKIP_USER_LOGIN_TESTS="true"
 oc login -u apikey -p "${API_KEY}" "${IBM_OPENSHIFT_ENDPOINT}"
 
 #run the tests
-# (
-    #set -e
-    make install
-    make test-integration-devfile 
-    make test-integration 
-    make test-operator-hub
-    make test-cmd-login-logout
-    make test-cmd-project
-    make test-e2e-devfile
-# ) |& tee "/tmp/${LOGFILE}"
+(
+    make install || checkAndExit 
+    make test-integration-devfile || checkAndExit
+    make test-integration || checkAndExit
+    make test-operator-hub || checkAndExit
+    make test-cmd-login-logout || checkAndExit
+    make test-cmd-project || checkAndExit
+    make test-e2e-devfile || checkAndExit
+) |& tee "/tmp/${LOGFILE}"
 
 echo ${PIPESTATUS[0]} > "/tmp/${BUILD_NUMBER}-exit_status"
 #cleanup the cloned repo
