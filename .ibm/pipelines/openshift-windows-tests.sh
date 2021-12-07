@@ -8,8 +8,9 @@ LOGFILE="$5"
 REPO="$6"
 
 checkAndExit() {
+    echo ${PIPESTATUS[0]} >"/tmp/${BUILD_NUMBER}-exit_status"
     if [ $? -ne 0 ]; then
-        exit 1
+        exit 0
     fi
 }
 
@@ -54,7 +55,7 @@ oc login -u apikey -p "${API_KEY}" "${IBM_OPENSHIFT_ENDPOINT}"
 
 #run the tests
 (
-    make install || checkAndExit 
+    make install
     make test-integration-devfile || checkAndExit
     make test-integration || checkAndExit
     make test-operator-hub || checkAndExit
@@ -62,7 +63,5 @@ oc login -u apikey -p "${API_KEY}" "${IBM_OPENSHIFT_ENDPOINT}"
     make test-cmd-project || checkAndExit
     make test-e2e-devfile || checkAndExit
 ) |& tee "/tmp/${LOGFILE}"
-
-echo ${PIPESTATUS[0]} >"/tmp/${BUILD_NUMBER}-exit_status"
 
 cleanup
