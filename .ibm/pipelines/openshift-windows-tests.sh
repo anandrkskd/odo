@@ -8,7 +8,7 @@ LOGFILE="$5"
 REPO="$6"
 
 checkAndExit() {
-    
+
     echo 1 >"/tmp/${BUILD_NUMBER}-exit_status"
     if [ $? -ne 0 ]; then
         exit 0
@@ -55,14 +55,14 @@ export SKIP_USER_LOGIN_TESTS="true"
 oc login -u apikey -p "${API_KEY}" "${IBM_OPENSHIFT_ENDPOINT}"
 
 #run the tests
-(
-    make install
-    make test-integration-devfile || checkAndExit
-    make test-integration || checkAndExit
-    make test-operator-hub || checkAndExit
-    make test-cmd-login-logout || checkAndExit
-    make test-cmd-project || checkAndExit
-    make test-e2e-devfile || checkAndExit
-) |& tee "/tmp/${LOGFILE}"
+#(
+make install
+make test-integration-devfile || checkAndExit
+make test-integration || checkAndExit
+make test-operator-hub || checkAndExit
+make test-cmd-login-logout || checkAndExit
+make test-cmd-project || checkAndExit
+make test-e2e-devfile || checkAndExit
+#) |& tee "/tmp/${LOGFILE}"
 
 cleanup
