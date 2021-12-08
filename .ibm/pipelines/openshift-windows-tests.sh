@@ -74,3 +74,5 @@ done
 # cleanup
 
 # exit ${RESULT}
+echo "test completed"
+exit
