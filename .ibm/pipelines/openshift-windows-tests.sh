@@ -7,13 +7,6 @@ IBM_OPENSHIFT_ENDPOINT="$4"
 LOGFILE="$5"
 REPO="$6"
 
-checkAndExit() {
-
-    echo 1 >"/tmp/${BUILD_NUMBER}-exit_status"
-    if [ $? -ne 0 ]; then
-        exit 0
-    fi
-}
 
 cleanup() {
     #cleanup the cloned repo
@@ -56,15 +49,30 @@ oc login -u apikey -p "${API_KEY}" "${IBM_OPENSHIFT_ENDPOINT}"
 
 #run the tests
 #(
-    set -x
-make install
-make test-integration-devfile || checkAndExit
-make test-integration || checkAndExit
-make test-operator-hub || checkAndExit
-make test-cmd-login-logout || checkAndExit
-make test-cmd-project || checkAndExit
-make test-e2e-devfile || checkAndExit
+error=0
+set -x
+# make install || error=1
+# make test-integration-devfile || error=1
+# if [[ $? -ne 0 || error -ne 1 ]] ; then
+#     echo skiping
+# else
+# fi
+# make test-integration || error=1
+# make test-operator-hub || error=1
+# make test-cmd-login-logout || error=1
+# make test-cmd-project || error=1
+# make test-e2e-devfile || error=1
 #) |& tee "/tmp/${LOGFILE}"
+
+for i in install test-integration-devfile test-integration test-operator-hub test-cmd-login-logout test-cmd-project test-e2e-devfile
+do
+   make $i || error=1
+   if error=1
+   then
+       echo "test failed,skipping other tests"
+       break
+   fi
+done
 
 # cleanup
 
