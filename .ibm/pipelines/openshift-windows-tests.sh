@@ -50,17 +50,13 @@ oc login -u apikey -p "${API_KEY}" "${IBM_OPENSHIFT_ENDPOINT}"
 #(
 error=0
 set -x
-# make install || error=1
-# make test-integration-devfile || error=1
-# if [[ $? -ne 0 || error -ne 1 ]] ; then
-#     echo skiping
-# else
-# fi
-# make test-integration || error=1
-# make test-operator-hub || error=1
-# make test-cmd-login-logout || error=1
-# make test-cmd-project || error=1
-# make test-e2e-devfile || error=1
+# make install 
+# make test-integration-devfile 
+# make test-integration 
+# make test-operator-hub 
+# make test-cmd-login-logout 
+# make test-cmd-project 
+# make test-e2e-devfile 
 #) |& tee "/tmp/${LOGFILE}"
 
 for i in install test-integration-devfile test-integration test-operator-hub test-cmd-login-logout test-cmd-project test-e2e-devfile; do
@@ -75,4 +71,5 @@ done
 
 # exit ${RESULT}
 echo "test completed"
-exit
+echo $$ 
+kill -9 $$
