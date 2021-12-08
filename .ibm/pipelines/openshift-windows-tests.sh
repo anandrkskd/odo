@@ -7,7 +7,6 @@ IBM_OPENSHIFT_ENDPOINT="$4"
 LOGFILE="$5"
 REPO="$6"
 
-
 cleanup() {
     #cleanup the cloned repo
     popd
@@ -64,14 +63,12 @@ set -x
 # make test-e2e-devfile || error=1
 #) |& tee "/tmp/${LOGFILE}"
 
-for i in install test-integration-devfile test-integration test-operator-hub test-cmd-login-logout test-cmd-project test-e2e-devfile
-do
-   make $i || error=1
-   if error=1
-   then
-       echo "test failed,skipping other tests"
-       break
-   fi
+for i in install test-integration-devfile test-integration test-operator-hub test-cmd-login-logout test-cmd-project test-e2e-devfile; do
+    make $i || error=1
+    if [ $error -eq 1 ]; then
+        echo "test failed,skipping other tests"
+        break
+    fi
 done
 
 # cleanup
