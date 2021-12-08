@@ -56,6 +56,7 @@ oc login -u apikey -p "${API_KEY}" "${IBM_OPENSHIFT_ENDPOINT}"
 
 #run the tests
 #(
+    set -x
 make install
 make test-integration-devfile || checkAndExit
 make test-integration || checkAndExit
@@ -65,4 +66,6 @@ make test-cmd-project || checkAndExit
 make test-e2e-devfile || checkAndExit
 #) |& tee "/tmp/${LOGFILE}"
 
-cleanup
+# cleanup
+
+# exit ${RESULT}
