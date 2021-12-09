@@ -225,49 +225,47 @@ var _ = Describe("odo devfile watch command tests", func() {
 		})
 	})
 
-	When("a component is created and pushed in debug mode", func() {
-		BeforeEach(func() {
-			helper.CopyExample(filepath.Join("source", "devfiles", "nodejs", "project"), commonVar.Context)
-			helper.Cmd("odo", "create", cmpName, "--project", commonVar.Project, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile-with-debugrun.yaml")).ShouldPass()
+	// When("a component is created and pushed in debug mode", func() {
+	// 	BeforeEach(func() {
+	// 		helper.CopyExample(filepath.Join("source", "devfiles", "nodejs", "project"), commonVar.Context)
+	// 		helper.Cmd("odo", "create", cmpName, "--project", commonVar.Project, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile-with-debugrun.yaml")).ShouldPass()
 
-			// push with debug flag
-			output := helper.Cmd("odo", "push", "--debug", "--project", commonVar.Project).ShouldPass().Out()
-			Expect(output).To(ContainSubstring("Changes successfully pushed to component"))
-		})
-		It("should be able to start a debug session after push with debug flag using odo watch and revert back after normal push", func() {
-			watchFlag := ""
-			// check if the normal debugRun command was executed
-			odoV2Watch := utils.OdoV2Watch{
-				CmpName:            cmpName,
-				StringsToBeMatched: []string{"Executing devbuild command", "Executing debugrun command"},
-			}
-			// odo watch and validate if we can port forward successfully
-			utils.OdoWatchWithDebug(odoV2Watch, commonVar.Context, watchFlag)
+	// 		// push with debug flag
+	// 		output := helper.Cmd("odo", "push", "--debug", "--project", commonVar.Project).ShouldPass().Out()
+	// 		Expect(output).To(ContainSubstring("Changes successfully pushed to component"))
+	// 	})
+	// 	It("should be able to start a debug session after push with debug flag using odo watch and revert back after normal push", func() {
+	// 		watchFlag := ""
+	// 		// check if the normal debugRun command was executed
+	// 		odoV2Watch := utils.OdoV2Watch{
+	// 			CmpName:            cmpName,
+	// 			StringsToBeMatched: []string{"Executing devbuild command", "Executing debugrun command"},
+	// 		}
+	// 		// odo watch and validate if we can port forward successfully
+	// 		utils.OdoWatchWithDebug(odoV2Watch, commonVar.Context, watchFlag)
 
-			// check the --debug-command flag
-			watchFlag = "--debug-command debug"
-			odoV2Watch.StringsToBeMatched = []string{"Executing debug command"}
+	// 		// check the --debug-command flag
+	// 		watchFlag = "--debug-command debug"
+	// 		odoV2Watch.StringsToBeMatched = []string{"Executing debug command"}
 
-			// odo watch and validate if we can port forward successfully
-			utils.OdoWatchWithDebug(odoV2Watch, commonVar.Context, watchFlag)
+	// 		// odo watch and validate if we can port forward successfully
+	// 		utils.OdoWatchWithDebug(odoV2Watch, commonVar.Context, watchFlag)
 
-			// revert to normal odo push
-			watchFlag = ""
-			output := helper.Cmd("odo", "push", "--project", commonVar.Project).ShouldPass().Out()
-			Expect(output).To(ContainSubstring("Changes successfully pushed to component"))
+	// 		// revert to normal odo push
+	// 		watchFlag = ""
+	// 		output := helper.Cmd("odo", "push", "--project", commonVar.Project).ShouldPass().Out()
+	// 		Expect(output).To(ContainSubstring("Changes successfully pushed to component"))
 
-			// check if the normal run command was executed
-			odoV2Watch = utils.OdoV2Watch{
-				CmpName:            cmpName,
-				StringsToBeMatched: []string{"Executing devbuild command", "Executing devrun command"},
-			}
-			utils.OdoWatch(odoV2Watch, commonVar.Project, commonVar.Context, watchFlag, commonVar.CliRunner, "kube")
+	// 		// check if the normal run command was executed
+	// 		odoV2Watch = utils.OdoV2Watch{
+	// 			CmpName:            cmpName,
+	// 			StringsToBeMatched: []string{"Executing devbuild command", "Executing devrun command"},
+	// 		}
+	// 		utils.OdoWatch(odoV2Watch, commonVar.Project, commonVar.Context, watchFlag, commonVar.CliRunner, "kube")
 
-			// check that the --debug-command fails when the component is not pushed using debug mode
-			output = helper.Cmd("odo", "watch", "--debug-command", "debug").WithRetry(1, 1).ShouldFail().Err()
-			Expect(output).To(ContainSubstring("please start the component in debug mode"))
-		})
-
-	})
-
+	// 		// check that the --debug-command fails when the component is not pushed using debug mode
+	// 		output = helper.Cmd("odo", "watch", "--debug-command", "debug").WithRetry(1, 1).ShouldFail().Err()
+	// 		Expect(output).To(ContainSubstring("please start the component in debug mode"))
+	// 	})
+	// })
 })
