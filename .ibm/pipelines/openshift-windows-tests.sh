@@ -59,7 +59,8 @@ set -x
 # make test-e2e-devfile 
 #) |& tee "/tmp/${LOGFILE}"
 
-for i in install test-integration-devfile test-integration test-operator-hub test-cmd-login-logout test-cmd-project test-e2e-devfile; do
+#for i in install test-integration-devfile test-integration test-operator-hub test-cmd-login-logout test-cmd-project test-e2e-devfile; do
+for i in install test-integration test-operator-hub test-cmd-login-logout test-cmd-project test-e2e-devfile; do
     make $i || error=1
     if [ $error -eq 1 ]; then
         echo "test failed,skipping other tests"
