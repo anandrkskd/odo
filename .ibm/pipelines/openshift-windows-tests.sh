@@ -8,8 +8,7 @@ LOGFILE="$5"
 REPO="$6"
 
 cleanup() {
-    #cleanup the cloned repo
-    popd
+   
     #check if build already exists
     if [ -d "$BUILD_NUMBER" ]; then
         rm -rf $BUILD_NUMBER
@@ -67,7 +66,8 @@ for i in install test-integration-devfile test-integration test-operator-hub tes
         break
     fi
 done
-
+ #cleanup the cloned repo
+    popd
 # cleanup
 
 # exit ${RESULT}
