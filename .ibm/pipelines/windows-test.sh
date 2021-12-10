@@ -20,7 +20,7 @@ echo "RESULT: $RESULT"
 source .ibm/pipelines/functions.sh
 install_ibmcloud cloud-object-storage
 install_gh
-sshpass -p $PASS scp  -o StrictHostKeyChecking=no Administrator@161.156.170.160:/tmp/${LOGFILE}   ${PWD}/${LOGFILE}    
+sshpass -p $PASS scp  -o StrictHostKeyChecking=no Administrator@161.156.170.160:/tmp/${LOGFILE}   /tmp/${LOGFILE}
 save_logs "${LOGFILE}" "OpenShift Windows Tests"  $RESULT
 
 # # cleanup 
