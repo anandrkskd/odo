@@ -53,7 +53,7 @@ function Run-Test {
     mkdir $GOCACHE
     [Environment]::SetEnvironmentVariable("GOCACHE", "$GOCACHE")
 
-    [Environment]::SetEnvironmentVariable("SKIP_USER_LOGIN_TESTS","")
+    [Environment]::SetEnvironmentVariable("SKIP_USER_LOGIN_TESTS","true")
 
 
     Shout "Login Openshift"
