@@ -1,3 +1,9 @@
+function Shout {
+    Write-Host "--------------------------------------------------------------------------------"
+    Write-Host args[0]
+    Write-Host "--------------------------------------------------------------------------------"
+}
+
 function Check-ExitCode {
     if ($args[0] -ne 0) {
         Write-Host "ERROR: Script returned a non-zero exit code"
@@ -9,26 +15,24 @@ function Check-ExitCode {
 
 function Do-Cleanup {
     if (Test-Path -Path  $BUILD_NUMBER) {  
-    Write-Host "Removed $BUILD_NUMBER"
+    Shout "Removed $BUILD_NUMBER"
     Remove-Item  -Force -Recurse  $BUILD_NUMBER
     }
 }    
 
 function Run-Test {
-    Write-Host "Running test"
+    Shout "Cloning Repo"
     git clone $REPO $BUILD_NUMBER
-    Write-Host "clone $REPO to $BUILD_NUMBER"
     Push-Location $BUILD_NUMBER
 
-    Write-Host "Checkout to $GIT_PR_NUMBER"
+    Shout "Checkout to $GIT_PR_NUMBER"
     git fetch -v origin pull/${GIT_PR_NUMBER}/head:pr${GIT_PR_NUMBER}
     git checkout main
     git merge pr${GIT_PR_NUMBER} --no-edit
 
+    Shout "Setup ENV variables"
     mkdir bin 
     mkdir artifacts
-
-    Write-Host "Setup ENV variables"
 
     $PATH = [Environment]::GetEnvironmentVariable("PATH")
     $GOBIN="$(Get-Location)\bin"
@@ -52,12 +56,12 @@ function Run-Test {
     [Environment]::SetEnvironmentVariable("SKIP_USER_LOGIN_TESTS","")
 
 
-    Write-Host "login to openshift"
+    Shout "Login Openshift"
     oc login -u apikey -p ${API_KEY} ${IBM_OPENSHIFT_ENDPOINT}
 
-
-    Write-Host "create binary"
+    Shout "Create Binary"
     make install 
+    Shout "Running test"
     make test-integration-devfile   | tee -a  C:\Users\Administrator.ANSIBLE-TEST-VS\AppData\Local\Temp\$LOGFILE
     Check-ExitCode $LASTEXITCODE
     make test-integration           | tee -a  C:\Users\Administrator.ANSIBLE-TEST-VS\AppData\Local\Temp\$LOGFILE
@@ -72,7 +76,7 @@ function Run-Test {
     Check-ExitCode $LASTEXITCODE
 
     Pop-Location 
-    Write-Host "Test Finished"
+    Shout "Test Finished"
 }
 
 $GIT_PR_NUMBER=$args[0]
@@ -81,7 +85,7 @@ $API_KEY=$args[2]
 $IBM_OPENSHIFT_ENDPOINT=$args[3]
 $LOGFILE=$args[4]
 $REPO=$args[5]
-Write-Host "Args Recived"
+Shout "Args Recived"
 
 # Pre test cleanup
 Do-Cleanup
@@ -90,6 +94,5 @@ Do-Cleanup
 Run-Test
 
 # Post test cleanup
-Write-Host "Cleanup" 
+Shout "Cleanup" 
 Do-Cleanup
-
