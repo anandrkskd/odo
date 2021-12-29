@@ -36,7 +36,7 @@ var _ = Describe("odo devfile build-images command tests", func() {
 		})
 		It("should run odo build-images without push", func() {
 			stdout := helper.Cmd("odo", "build-images").AddEnv("PODMAN_CMD=echo").ShouldPass().Out()
-			Expect(stdout).To(ContainSubstring("build -t quay.io/unknown-account/myimage -f " + filepath.Join(context, "Dockerfile ") + commonVar.Context))
+			Expect(stdout).To(ContainSubstring("build -t quay.io/unknown-account/myimage -f " + filepath.Join(context, "Dockerfile ") + context))
 		})
 
 		It("should run odo build-images --push", func() {
