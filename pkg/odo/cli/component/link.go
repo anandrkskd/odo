@@ -2,15 +2,14 @@ package component
 
 import (
 	"fmt"
-	"path/filepath"
 
 	servicebinding "github.com/redhat-developer/service-binding-operator/apis/binding/v1alpha1"
 	"github.com/spf13/cobra"
 
-	"github.com/openshift/odo/pkg/component"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	odoutil "github.com/openshift/odo/pkg/odo/util"
-	svc "github.com/openshift/odo/pkg/service"
+	"github.com/redhat-developer/odo/pkg/devfile/location"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
 
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 )
@@ -50,8 +49,8 @@ Let us say we have created a nodejs application called 'frontend' which we link 
 odo link backend --component frontend
 
 The frontend has 2 ENV variables it can use:
-COMPONENT_BACKEND_HOST=backend-app
-COMPONENT_BACKEND_PORT=8080 
+SERVICE_BACKEND_IP=10.217.4.194
+SERVICE_BACKEND_PORT_PORT-8080=8080
 
 Using the '--bind-as-files' flag, secrets will be accessible as files instead of environment variables.
 The value of the '--name' flag indicates the name of the directory under '/bindings/' containing the secrets files.
@@ -60,9 +59,11 @@ The value of the '--name' flag indicates the name of the directory under '/bindi
 
 // LinkOptions encapsulates the options for the odo link command
 type LinkOptions struct {
-	componentContext string
-
+	// Common link/unlink context
 	*commonLinkOptions
+
+	// Flags
+	contextFlag string
 }
 
 // NewLinkOptions creates a new LinkOptions instance
@@ -74,53 +75,27 @@ func NewLinkOptions() *LinkOptions {
 }
 
 // Complete completes LinkOptions after they've been created
-func (o *LinkOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	o.commonLinkOptions.devfilePath = filepath.Join(o.componentContext, DevfilePath)
-	o.commonLinkOptions.csvSupport, _ = svc.IsCSVSupported()
+func (o *LinkOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	o.commonLinkOptions.devfilePath = location.DevfileLocation(o.contextFlag)
 
-	err = o.complete(name, cmd, args, o.componentContext)
+	err = o.complete(name, cmdline, args, o.contextFlag)
 	if err != nil {
 		return err
 	}
 
-	if o.csvSupport && o.Context.EnvSpecificInfo != nil {
+	if o.csvSupport {
 		o.operation = o.KClient.LinkSecret
-	} else {
-		o.operation = o.Client.LinkSecret
 	}
-
 	return err
 }
 
 // Validate validates the LinkOptions based on completed values
 func (o *LinkOptions) Validate() (err error) {
-	err = o.validate()
-	if err != nil {
-		return err
-	}
-
-	if o.Context.EnvSpecificInfo != nil {
-		return
-	}
-
-	alreadyLinkedSecretNames, err := component.GetComponentLinkedSecretNames(o.Client, o.Component(), o.Application)
-	if err != nil {
-		return err
-	}
-	for _, alreadyLinkedSecretName := range alreadyLinkedSecretNames {
-		if alreadyLinkedSecretName == o.secretName {
-			targetType := "component"
-			if o.isTargetAService {
-				targetType = "service"
-			}
-			return fmt.Errorf("Component %s has previously been linked to %s %s", o.Project, targetType, o.suppliedName)
-		}
-	}
-	return
+	return o.validate()
 }
 
 // Run contains the logic for the odo link command
-func (o *LinkOptions) Run(cmd *cobra.Command) (err error) {
+func (o *LinkOptions) Run() (err error) {
 	return o.run()
 }
 
@@ -143,13 +118,14 @@ func NewCmdLink(name, fullName string) *cobra.Command {
 	linkCmd.PersistentFlags().BoolVarP(&o.inlined, "inlined", "", false, "Puts the link definition in the devfile instead of a separate file")
 	linkCmd.PersistentFlags().StringVar(&o.name, "name", "", "Name of the created ServiceBinding resource")
 	linkCmd.PersistentFlags().BoolVar(&o.bindAsFiles, "bind-as-files", false, "If enabled, configuration values will be mounted as files, instead of declared as environment variables")
+	linkCmd.PersistentFlags().StringArrayVarP(&o.mappings, "map", "", []string{}, "Mappings (custom binding data) to be added to the component; each map should be specified as <key>=<value>")
 	linkCmd.SetUsageTemplate(odoutil.CmdUsageTemplate)
 
 	//Adding `--component` flag
 	AddComponentFlag(linkCmd)
 
 	//Adding context flag
-	genericclioptions.AddContextFlag(linkCmd, &o.componentContext)
+	odoutil.AddContextFlag(linkCmd, &o.contextFlag)
 
 	return linkCmd
 }

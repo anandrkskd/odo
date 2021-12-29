@@ -2,11 +2,13 @@ package envinfo
 
 import (
 	"fmt"
+
+	"github.com/blang/semver"
 	"github.com/devfile/library/pkg/devfile/parser/data/v2/common"
 	"k8s.io/klog/v2"
 
 	devfilev1 "github.com/devfile/api/v2/pkg/apis/workspaces/v1alpha2"
-	"github.com/openshift/odo/pkg/localConfigProvider"
+	"github.com/redhat-developer/odo/pkg/localConfigProvider"
 )
 
 const (
@@ -27,6 +29,18 @@ func (ei *EnvInfo) CompleteStorage(storage *localConfigProvider.LocalStorage) {
 
 // ValidateStorage validates the given storage
 func (ei *EnvInfo) ValidateStorage(storage localConfigProvider.LocalStorage) error {
+
+	if storage.Ephemeral != nil && *storage.Ephemeral {
+		minSupport := semver.MustParse("2.1.0")
+		version, err := semver.Make(ei.devfileObj.Data.GetSchemaVersion())
+		if err != nil {
+			return err
+		}
+		if !version.GE(minSupport) {
+			return fmt.Errorf("Version of devfile is %q, should be at least %q to use --ephemeral flag", version, minSupport)
+		}
+	}
+
 	storageList, err := ei.ListStorage()
 	if err != nil {
 		return err
@@ -57,6 +71,7 @@ func (ei *EnvInfo) ValidateStorage(storage localConfigProvider.LocalStorage) err
 	if !containerExists {
 		return fmt.Errorf("specified container %s does not exist", storage.Container)
 	}
+
 	return nil
 }
 
@@ -88,7 +103,8 @@ func (ei *EnvInfo) CreateStorage(storage localConfigProvider.LocalStorage) error
 		ComponentUnion: devfilev1.ComponentUnion{
 			Volume: &devfilev1.VolumeComponent{
 				Volume: devfilev1.Volume{
-					Size: storage.Size,
+					Size:      storage.Size,
+					Ephemeral: storage.Ephemeral,
 				},
 			},
 		},
@@ -103,8 +119,8 @@ func (ei *EnvInfo) CreateStorage(storage localConfigProvider.LocalStorage) error
 	// Add volumeMount to all containers if no container is specified else to specified container(s) in the devfile
 	for _, c := range containers {
 		if storage.Container == "" || (storage.Container != "" && c.Name == storage.Container) {
-			if err := ei.devfileObj.Data.AddVolumeMounts(c.Name, vm); err != nil {
-				return err
+			if e := ei.devfileObj.Data.AddVolumeMounts(c.Name, vm); e != nil {
+				return e
 			}
 		}
 	}
@@ -145,7 +161,7 @@ func (ei *EnvInfo) CreateStorage(storage localConfigProvider.LocalStorage) error
 func (ei *EnvInfo) ListStorage() ([]localConfigProvider.LocalStorage, error) {
 	var storageList []localConfigProvider.LocalStorage
 
-	volumeSizeMap := make(map[string]string)
+	volumeMap := make(map[string]devfilev1.Volume)
 	components, err := ei.devfileObj.Data.GetComponents(common.DevfileOptions{})
 	if err != nil {
 		return storageList, err
@@ -158,7 +174,7 @@ func (ei *EnvInfo) ListStorage() ([]localConfigProvider.LocalStorage, error) {
 		if component.Volume.Size == "" {
 			component.Volume.Size = DefaultVolumeSize
 		}
-		volumeSizeMap[component.Name] = component.Volume.Size
+		volumeMap[component.Name] = component.Volume.Volume
 	}
 
 	for _, component := range components {
@@ -166,11 +182,12 @@ func (ei *EnvInfo) ListStorage() ([]localConfigProvider.LocalStorage, error) {
 			continue
 		}
 		for _, volumeMount := range component.Container.VolumeMounts {
-			size, ok := volumeSizeMap[volumeMount.Name]
+			vol, ok := volumeMap[volumeMount.Name]
 			if ok {
 				storageList = append(storageList, localConfigProvider.LocalStorage{
 					Name:      volumeMount.Name,
-					Size:      size,
+					Size:      vol.Size,
+					Ephemeral: vol.Ephemeral,
 					Path:      GetVolumeMountPath(volumeMount),
 					Container: component.Name,
 				})

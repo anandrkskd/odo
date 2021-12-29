@@ -2,26 +2,28 @@ package component
 
 import (
 	"fmt"
-	"github.com/openshift/odo/pkg/component"
 	"path/filepath"
 
-	scontext "github.com/openshift/odo/pkg/segment/context"
+	"github.com/redhat-developer/odo/pkg/kclient"
+	scontext "github.com/redhat-developer/odo/pkg/segment/context"
 
-	"github.com/openshift/odo/pkg/devfile/validate"
-	"github.com/openshift/odo/pkg/envinfo"
+	"github.com/redhat-developer/odo/pkg/component"
+	"github.com/redhat-developer/odo/pkg/devfile/location"
+	"github.com/redhat-developer/odo/pkg/devfile/validate"
+	"github.com/redhat-developer/odo/pkg/envinfo"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 
 	"github.com/devfile/library/pkg/devfile/parser"
-	"github.com/openshift/odo/pkg/devfile"
-	"github.com/openshift/odo/pkg/occlient"
-	projectCmd "github.com/openshift/odo/pkg/odo/cli/project"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/odo/util/completion"
-	"github.com/openshift/odo/pkg/util"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/devfile"
+	projectCmd "github.com/redhat-developer/odo/pkg/odo/cli/project"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/odo/util/completion"
+	"github.com/redhat-developer/odo/pkg/util"
 	"github.com/spf13/cobra"
 
-	odoutil "github.com/openshift/odo/pkg/odo/util"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
 	"k8s.io/klog"
 )
 
@@ -34,11 +36,9 @@ var pushCmdExample = (`  # Push source code to the current component
 # Push source code in ~/mycode to component called my-component
 %[1]s my-component --context ~/mycode
 
-# Push source code with custom devfile commands using --build-command and --run-command for experimental mode
+# Push source code with custom devfile commands using --build-command and --run-command
 %[1]s --build-command="mybuild" --run-command="myrun"
-  `)
 
-var pushCmdExampleExperimentalOnly = (`
 # Output JSON events corresponding to devfile command execution and log text
 %[1]s -o json
   `)
@@ -48,18 +48,27 @@ const PushRecommendedCommandName = "push"
 
 // PushOptions encapsulates options that push command uses
 type PushOptions struct {
+	// Push context
 	*CommonPushOptions
+
+	// Flags
+	ignoreFlag     []string
+	forceBuildFlag bool
+	debugFlag      bool
+
+	// devfile commands flags
+	initCommandFlag  string
+	buildCommandFlag string
+	runCommandflag   string
+	debugCommandFlag string
+
+	sourcePath string
 
 	// devfile path
 	DevfilePath string
-	Devfile     parser.DevfileObj
 
-	// devfile commands
-	devfileInitCommand  string
-	devfileBuildCommand string
-	devfileRunCommand   string
-	devfileDebugCommand string
-	debugRun            bool
+	// Devfile content
+	Devfile parser.DevfileObj
 }
 
 // NewPushOptions returns new instance of PushOptions
@@ -75,7 +84,7 @@ func (po *PushOptions) CompleteDevfilePath() {
 	if len(po.DevfilePath) > 0 {
 		po.DevfilePath = filepath.Join(po.componentContext, po.DevfilePath)
 	} else {
-		po.DevfilePath = filepath.Join(po.componentContext, "devfile.yaml")
+		po.DevfilePath = filepath.Join(po.componentContext, location.DevfileFilenamesProvider(po.componentContext))
 	}
 }
 
@@ -85,7 +94,7 @@ func (po *PushOptions) GetComponentContext() string {
 }
 
 // Complete completes push args
-func (po *PushOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
+func (po *PushOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
 	po.CompleteDevfilePath()
 	devfileExists := util.CheckPathExists(po.DevfilePath)
 
@@ -93,7 +102,7 @@ func (po *PushOptions) Complete(name string, cmd *cobra.Command, args []string) 
 		return fmt.Errorf("the current direcotry doesn't contain a devfile")
 	}
 
-	po.Devfile, err = devfile.ParseFromFile(po.DevfilePath)
+	po.Devfile, err = devfile.ParseAndValidateFromFile(po.DevfilePath)
 	if err != nil {
 		return errors.Wrap(err, "unable to parse devfile")
 	}
@@ -108,6 +117,36 @@ func (po *PushOptions) Complete(name string, cmd *cobra.Command, args []string) 
 		return errors.Wrap(err, "unable to retrieve configuration information")
 	}
 
+	err = po.setupEnvFile(envFileInfo, cmdline, args)
+	if err != nil {
+		return err
+	}
+
+	po.EnvSpecificInfo = envFileInfo
+
+	po.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline))
+	if err != nil {
+		return err
+	}
+
+	// set the telemetry data
+	cmdCtx := cmdline.Context()
+	devfileMetadata := po.Devfile.Data.GetMetadata()
+	scontext.SetClusterType(cmdCtx, po.KClient)
+	scontext.SetComponentType(cmdCtx, component.GetComponentTypeFromDevfileMetadata(devfileMetadata))
+	scontext.SetLanguage(cmdCtx, component.GetLanguageFromDevfileMetadata(devfileMetadata))
+	scontext.SetProjectType(cmdCtx, component.GetProjectTypeFromDevfileMetadata(devfileMetadata))
+
+	return nil
+}
+
+func (po *PushOptions) setupEnvFile(envFileInfo *envinfo.EnvSpecificInfo, cmdline cmdline.Cmdline, args []string) error {
+	// TODO(feloy) use a global client?
+	kc, err := kclient.New()
+	if err != nil {
+		return err
+	}
+
 	// If the file does not exist, we should populate the environment file with the correct env.yaml information
 	// such as name and namespace.
 	if !envFileInfo.Exists() {
@@ -115,15 +154,12 @@ func (po *PushOptions) Complete(name string, cmd *cobra.Command, args []string) 
 
 		// Since the environment file does not exist, we will retrieve a correct namespace from
 		// either cmd commands or the current default kubernetes namespace
-		namespace, err := retrieveCmdNamespace(cmd)
+		namespace, err := retrieveCmdNamespace(cmdline)
 		if err != nil {
 			return errors.Wrap(err, "unable to determine target namespace for the component")
 		}
-		client, err := genericclioptions.Client()
-		if err != nil {
-			return err
-		}
-		if err := checkDefaultProject(client, namespace); err != nil {
+
+		if err = checkDefaultProject(kc, namespace); err != nil {
 			return err
 		}
 
@@ -152,16 +188,11 @@ func (po *PushOptions) Complete(name string, cmd *cobra.Command, args []string) 
 		// Since the project name doesn't exist in the environment file, we will retrieve a correct namespace from
 		// either cmd commands or the current default kubernetes namespace
 		// and write it to the env.yaml
-		namespace, err := retrieveCmdNamespace(cmd)
+		namespace, err := retrieveCmdNamespace(cmdline)
 		if err != nil {
 			return errors.Wrap(err, "unable to determine target namespace for devfile")
 		}
-		client, err := genericclioptions.Client()
-		if err != nil {
-			return err
-		}
-
-		if err := checkDefaultProject(client, namespace); err != nil {
+		if err = checkDefaultProject(kc, namespace); err != nil {
 			return err
 		}
 
@@ -170,29 +201,17 @@ func (po *PushOptions) Complete(name string, cmd *cobra.Command, args []string) 
 			return errors.Wrap(err, "failed to write the project to the env.yaml for devfile component")
 		}
 	} else if envFileInfo.GetNamespace() == "default" {
-		client, err := genericclioptions.Client()
-		if err != nil {
-			return err
-		}
-		if err := checkDefaultProject(client, envFileInfo.GetNamespace()); err != nil {
+		if err := checkDefaultProject(kc, envFileInfo.GetNamespace()); err != nil {
 			return err
 		}
 	}
 
 	if envFileInfo.GetApplication() == "" {
-		err = envFileInfo.SetConfiguration("app", "")
+		err := envFileInfo.SetConfiguration("app", "")
 		if err != nil {
 			return errors.Wrap(err, "failed to write the app to the env.yaml for devfile component")
 		}
 	}
-
-	po.EnvSpecificInfo = envFileInfo
-
-	po.Context, err = genericclioptions.NewDevfileContext(cmd)
-	if err != nil {
-		return err
-	}
-
 	return nil
 }
 
@@ -202,14 +221,7 @@ func (po *PushOptions) Validate() (err error) {
 }
 
 // Run has the logic to perform the required actions as part of command
-func (po *PushOptions) Run(cmd *cobra.Command) (err error) {
-	if scontext.GetTelemetryStatus(cmd.Context()) {
-		scontext.SetClusterType(cmd.Context(), po.Client)
-	}
-
-	if scontext.GetTelemetryStatus(cmd.Context()) {
-		scontext.SetComponentType(cmd.Context(), component.GetComponentTypeFromDevfileMetadata(po.Devfile.Data.GetMetadata()))
-	}
+func (po *PushOptions) Run() (err error) {
 	// Return Devfile push
 	return po.DevfilePush()
 }
@@ -218,36 +230,30 @@ func (po *PushOptions) Run(cmd *cobra.Command) (err error) {
 func NewCmdPush(name, fullName string) *cobra.Command {
 	po := NewPushOptions()
 
-	annotations := map[string]string{"command": "component"}
-
-	pushCmdExampleText := pushCmdExample
-	annotations["machineoutput"] = "json"
-	pushCmdExampleText += pushCmdExampleExperimentalOnly
-
 	var pushCmd = &cobra.Command{
 		Use:         fmt.Sprintf("%s [component name]", name),
 		Short:       "Push source code to a component",
 		Long:        `Push source code to a component.`,
-		Example:     fmt.Sprintf(ktemplates.Examples(pushCmdExampleText), fullName),
+		Example:     fmt.Sprintf(ktemplates.Examples(pushCmdExample), fullName),
 		Args:        cobra.MaximumNArgs(2),
-		Annotations: annotations,
+		Annotations: map[string]string{"machineoutput": "json", "command": "component"},
 		Run: func(cmd *cobra.Command, args []string) {
 			genericclioptions.GenericRun(po, cmd, args)
 		},
 	}
 
-	genericclioptions.AddContextFlag(pushCmd, &po.componentContext)
-	pushCmd.Flags().BoolVar(&po.show, "show-log", false, "If enabled, logs will be shown when built")
-	pushCmd.Flags().StringSliceVar(&po.ignores, "ignore", []string{}, "Files or folders to be ignored via glob expressions.")
-	pushCmd.Flags().BoolVar(&po.pushConfig, "config", false, "Use config flag to only apply config on to cluster")
-	pushCmd.Flags().BoolVar(&po.pushSource, "source", false, "Use source flag to only push latest source on to cluster")
-	pushCmd.Flags().BoolVarP(&po.forceBuild, "force-build", "f", false, "Use force-build flag to re-sync the entire source code and re-build the component")
+	odoutil.AddContextFlag(pushCmd, &po.componentContext)
+	pushCmd.Flags().BoolVar(&po.showFlag, "show-log", false, "If enabled, logs will be shown when built")
+	pushCmd.Flags().StringSliceVar(&po.ignoreFlag, "ignore", []string{}, "Files or folders to be ignored via glob expressions.")
+	pushCmd.Flags().BoolVar(&po.configFlag, "config", false, "Use config flag to only apply config on to cluster")
+	pushCmd.Flags().BoolVar(&po.sourceFlag, "source", false, "Use source flag to only push latest source on to cluster")
+	pushCmd.Flags().BoolVarP(&po.forceBuildFlag, "force-build", "f", false, "Use force-build flag to re-sync the entire source code and re-build the component")
 
-	pushCmd.Flags().StringVar(&po.devfileInitCommand, "init-command", "", "Devfile Init Command to execute")
-	pushCmd.Flags().StringVar(&po.devfileBuildCommand, "build-command", "", "Devfile Build Command to execute")
-	pushCmd.Flags().StringVar(&po.devfileRunCommand, "run-command", "", "Devfile Run Command to execute")
-	pushCmd.Flags().BoolVar(&po.debugRun, "debug", false, "Runs the component in debug mode")
-	pushCmd.Flags().StringVar(&po.devfileDebugCommand, "debug-command", "", "Devfile Debug Command to execute")
+	pushCmd.Flags().StringVar(&po.initCommandFlag, "init-command", "", "Devfile Init Command to execute")
+	pushCmd.Flags().StringVar(&po.buildCommandFlag, "build-command", "", "Devfile Build Command to execute")
+	pushCmd.Flags().StringVar(&po.runCommandflag, "run-command", "", "Devfile Run Command to execute")
+	pushCmd.Flags().BoolVar(&po.debugFlag, "debug", false, "Runs the component in debug mode")
+	pushCmd.Flags().StringVar(&po.debugCommandFlag, "debug-command", "", "Devfile Debug Command to execute")
 
 	//Adding `--project` flag
 	projectCmd.AddProjectFlag(pushCmd)
@@ -260,7 +266,7 @@ func NewCmdPush(name, fullName string) *cobra.Command {
 }
 
 // checkDefaultProject errors out if the project resource is supported and the value is "default"
-func checkDefaultProject(client *occlient.Client, name string) error {
+func checkDefaultProject(client kclient.ClientInterface, name string) error {
 	// Check whether resource "Project" is supported
 	projectSupported, err := client.IsProjectSupported()
 

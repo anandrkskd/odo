@@ -3,13 +3,12 @@ package component
 import (
 	"fmt"
 
-	"path/filepath"
-
-	appCmd "github.com/openshift/odo/pkg/odo/cli/application"
-	projectCmd "github.com/openshift/odo/pkg/odo/cli/project"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	odoutil "github.com/openshift/odo/pkg/odo/util"
-	"github.com/openshift/odo/pkg/odo/util/completion"
+	appCmd "github.com/redhat-developer/odo/pkg/odo/cli/application"
+	projectCmd "github.com/redhat-developer/odo/pkg/odo/cli/project"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/odo/util/completion"
 
 	"github.com/spf13/cobra"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
@@ -24,12 +23,14 @@ var execExample = ktemplates.Examples(`  # Executes a command inside the compone
 
 // ExecOptions contains exec options
 type ExecOptions struct {
-	componentContext string
+	// Component context
 	componentOptions *ComponentOptions
-	devfilePath      string
-	namespace        string
 
+	// Parameters
 	command []string
+
+	// Flags
+	contextFlag string
 }
 
 // NewExecOptions returns new instance of ExecOptions
@@ -40,17 +41,11 @@ func NewExecOptions() *ExecOptions {
 }
 
 // Complete completes exec args
-func (eo *ExecOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	if cmd.ArgsLenAtDash() <= -1 {
-		return fmt.Errorf(`no command was given for the exec command
-Please provide a command to execute, odo exec -- <command to be execute>`)
-	}
-
+func (eo *ExecOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
 	// gets the command args passed after the dash i.e `--`
-	eo.command = args[cmd.ArgsLenAtDash():]
-
-	if len(eo.command) <= 0 {
-		return fmt.Errorf(`no command was given for the exec command.
+	eo.command, err = cmdline.GetArgsAfterDashes(args)
+	if err != nil || len(eo.command) <= 0 {
+		return fmt.Errorf(`no command was given for the exec command
 Please provide a command to execute, odo exec -- <command to be execute>`)
 	}
 
@@ -59,17 +54,8 @@ Please provide a command to execute, odo exec -- <command to be execute>`)
 		return fmt.Errorf("no parameter is expected for the command")
 	}
 
-	eo.devfilePath = filepath.Join(eo.componentContext, devFile)
-
-	eo.componentOptions.Context, err = genericclioptions.NewDevfileContext(cmd)
-	if err != nil {
-		return err
-	}
-
-	// The namespace was retrieved from the --project flag (or from the kube client if not set) and stored in kclient when initializing the context
-	eo.namespace = eo.componentOptions.KClient.GetCurrentNamespace()
-
-	return nil
+	eo.componentOptions.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline).NeedDevfile(eo.contextFlag))
+	return err
 }
 
 // Validate validates the exec parameters
@@ -78,7 +64,7 @@ func (eo *ExecOptions) Validate() (err error) {
 }
 
 // Run has the logic to perform the required actions as part of command
-func (eo *ExecOptions) Run(cmd *cobra.Command) (err error) {
+func (eo *ExecOptions) Run() (err error) {
 	return eo.DevfileComponentExec(eo.command)
 }
 
@@ -99,7 +85,7 @@ func NewCmdExec(name, fullName string) *cobra.Command {
 
 	execCmd.SetUsageTemplate(odoutil.CmdUsageTemplate)
 	completion.RegisterCommandHandler(execCmd, completion.ComponentNameCompletionHandler)
-	genericclioptions.AddContextFlag(execCmd, &o.componentContext)
+	odoutil.AddContextFlag(execCmd, &o.contextFlag)
 
 	//Adding `--project` flag
 	projectCmd.AddProjectFlag(execCmd)

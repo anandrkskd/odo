@@ -2,10 +2,12 @@ package unions
 
 import (
 	"fmt"
+
+	v1alpha2 "github.com/devfile/api/v2/pkg/apis/workspaces/v1alpha2"
 	"github.com/devfile/library/pkg/devfile/generator"
-	"github.com/openshift/odo/pkg/odogenerator"
+	"github.com/redhat-developer/odo/pkg/odogenerator"
 	"k8s.io/api/extensions/v1beta1"
-	"k8s.io/api/networking/v1"
+	v1 "k8s.io/api/networking/v1"
 )
 
 type KubernetesIngress struct {
@@ -36,7 +38,7 @@ func NewGeneratedKubernetesIngress() *KubernetesIngress {
 func NewKubernetesIngressFromParams(ingressParams generator.IngressParams) *KubernetesIngress {
 	ki := NewGeneratedKubernetesIngress()
 	ki.NetworkingV1Ingress = odogenerator.GetNetworkingV1Ingress(ingressParams)
-	ki.ExtensionV1Beta1Ingress = generator.GetIngress(ingressParams)
+	ki.ExtensionV1Beta1Ingress = generator.GetIngress(v1alpha2.Endpoint{}, ingressParams)
 	return ki
 }
 

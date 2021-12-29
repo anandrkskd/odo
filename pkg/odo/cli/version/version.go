@@ -5,12 +5,13 @@ import (
 	"os"
 	"strings"
 
-	"github.com/openshift/odo/pkg/occlient"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	odoversion "github.com/openshift/odo/pkg/version"
+	"github.com/redhat-developer/odo/pkg/kclient"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	odoversion "github.com/redhat-developer/odo/pkg/version"
 
-	"github.com/openshift/odo/pkg/notify"
-	"github.com/openshift/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/notify"
+	"github.com/redhat-developer/odo/pkg/odo/util"
 	"github.com/spf13/cobra"
 	"k8s.io/klog"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
@@ -20,7 +21,7 @@ import (
 const RecommendedCommandName = "version"
 
 // OdoReleasesPage is the GitHub page where we do all our releases
-const OdoReleasesPage = "https://github.com/openshift/odo/releases"
+const OdoReleasesPage = "https://github.com/redhat-developer/odo/releases"
 
 var versionLongDesc = ktemplates.LongDesc("Print the client version information")
 
@@ -31,10 +32,11 @@ var versionExample = ktemplates.Examples(`
 
 // VersionOptions encapsulates all options for odo version command
 type VersionOptions struct {
-	// clientFlag indicates if the user only wants client information
+	// Flags
 	clientFlag bool
+
 	// serverInfo contains the remote server information if the user asked for it, nil otherwise
-	serverInfo *occlient.ServerInfo
+	serverInfo *kclient.ServerInfo
 }
 
 // NewVersionOptions creates a new VersionOptions instance
@@ -43,10 +45,10 @@ func NewVersionOptions() *VersionOptions {
 }
 
 // Complete completes VersionOptions after they have been created
-func (o *VersionOptions) Complete(name string, cmd *cobra.Command, args []string) error {
+func (o *VersionOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
 	if !o.clientFlag {
 		// Let's fetch the info about the server, ignoring errors
-		client, err := occlient.New()
+		client, err := kclient.New()
 		if err == nil {
 			o.serverInfo, _ = client.GetServerVersion()
 		}
@@ -56,11 +58,11 @@ func (o *VersionOptions) Complete(name string, cmd *cobra.Command, args []string
 
 // Validate validates the VersionOptions based on completed values
 func (o *VersionOptions) Validate() (err error) {
-	return
+	return nil
 }
 
 // Run contains the logic for the odo service create command
-func (o *VersionOptions) Run(cmd *cobra.Command) (err error) {
+func (o *VersionOptions) Run() (err error) {
 	// If verbose mode is enabled, dump all KUBECLT_* env variables
 	// this is usefull for debuging oc plugin integration
 	for _, v := range os.Environ() {
@@ -86,7 +88,7 @@ func (o *VersionOptions) Run(cmd *cobra.Command) (err error) {
 			o.serverInfo.KubernetesVersion)
 	}
 
-	return
+	return nil
 }
 
 // NewCmdVersion implements the version odo command

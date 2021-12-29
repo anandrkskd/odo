@@ -8,11 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openshift/odo/pkg/devfile/adapters/common"
-	"github.com/openshift/odo/pkg/envinfo"
-	"github.com/openshift/odo/pkg/util"
-
-	"github.com/openshift/odo/pkg/occlient"
+	"github.com/redhat-developer/odo/pkg/devfile/adapters/common"
+	"github.com/redhat-developer/odo/pkg/envinfo"
+	"github.com/redhat-developer/odo/pkg/kclient"
+	"github.com/redhat-developer/odo/pkg/util"
 
 	"github.com/fsnotify/fsnotify"
 	"github.com/pkg/errors"
@@ -35,7 +34,7 @@ type WatchParameters struct {
 	// List/Slice of files/folders in component source, the updates to which need not be pushed to component deployed pod
 	FileIgnores []string
 	// Custom function that can be used to push detected changes to remote pod. For more info about what each of the parameters to this function, please refer, pkg/component/component.go#PushLocal
-	WatchHandler func(*occlient.Client, string, string, string, io.Writer, []string, []string, bool, []string, bool) error
+	WatchHandler func(kclient.ClientInterface, string, string, string, io.Writer, []string, []string, bool, []string, bool) error
 	// Custom function that can be used to push detected changes to remote devfile pod. For more info about what each of the parameters to this function, please refer, pkg/devfile/adapters/interface.go#PlatformAdapter
 	DevfileWatchHandler func(common.PushParameters, WatchParameters) error
 	// This is a channel added to signal readiness of the watch command to the external channel listeners
@@ -74,9 +73,9 @@ func addRecursiveWatch(watcher *fsnotify.Watcher, path string, ignores []string)
 
 	mode := file.Mode()
 	if mode.IsRegular() {
-		matched, err := util.IsGlobExpMatch(path, ignores)
-		if err != nil {
-			return errors.Wrapf(err, "unable to watcher on %s", path)
+		matched, e := util.IsGlobExpMatch(path, ignores)
+		if e != nil {
+			return errors.Wrapf(e, "unable to watcher on %s", path)
 		}
 		if !matched {
 			klog.V(4).Infof("adding watch on path %s", path)
@@ -158,7 +157,7 @@ var ErrUserRequestedWatchExit = fmt.Errorf("safely exiting from filesystem watch
 //	client: occlient instance
 //	out: io Writer instance
 // 	parameters: WatchParameters
-func WatchAndPush(client *occlient.Client, out io.Writer, parameters WatchParameters) error {
+func WatchAndPush(client kclient.ClientInterface, out io.Writer, parameters WatchParameters) error {
 	// ToDo reduce number of parameters to this function by extracting them into a struct and passing the struct instance instead of passing each of them separately
 	// delayInterval int
 	klog.V(4).Infof("starting WatchAndPush, path: %s, component: %s, ignores %s", parameters.Path, parameters.ComponentName, parameters.FileIgnores)
@@ -194,34 +193,10 @@ func WatchAndPush(client *occlient.Client, out io.Writer, parameters WatchParame
 					changeLock.Unlock()
 				}
 			case event := <-watcher.Events:
-				isIgnoreEvent := false
 				changeLock.Lock()
 				klog.V(4).Infof("filesystem watch event: %s", event)
 
-				if !(event.Op&fsnotify.Remove == fsnotify.Remove || event.Op&fsnotify.Rename == fsnotify.Rename) {
-					stat, err := os.Lstat(event.Name)
-					if err != nil {
-						// Some of the editors like vim and gedit, generate temporary buffer files during update to the file and deletes it soon after exiting from the editor
-						// So, its better to log the error rather than feeding it to error handler via `watchError = errors.Wrap(err, "unable to watch changes")`,
-						// which will terminate the watch
-						klog.V(4).Infof("Failed getting details of the changed file %s. Ignoring the change", event.Name)
-					}
-					// Some of the editors generate temporary buffer files during update to the file and deletes it soon after exiting from the editor
-					// So, its better to log the error rather than feeding it to error handler via `watchError = errors.Wrap(err, "unable to watch changes")`,
-					// which will terminate the watch
-					if stat == nil {
-						klog.V(4).Infof("Ignoring event for file %s as details about the file couldn't be fetched", event.Name)
-						isIgnoreEvent = true
-					}
-
-					// In windows, every new file created under a sub-directory of the watched directory, raises 2 events:
-					// 1. Write event for the directory under which the file was created
-					// 2. Create event for the file that was created
-					// Ignore 1 to avoid duplicate events.
-					if isIgnoreEvent || (stat.IsDir() && event.Op&fsnotify.Write == fsnotify.Write) {
-						isIgnoreEvent = true
-					}
-				}
+				isIgnoreEvent := shouldIgnoreEvent(event)
 
 				// add file name to changedFiles only once
 				alreadyInChangedFiles := false
@@ -237,10 +212,10 @@ func WatchAndPush(client *occlient.Client, out io.Writer, parameters WatchParame
 				// ignores paths because, when a directory that is ignored, is deleted,
 				// because its parent is watched, the fsnotify automatically raises an event
 				// for it.
-				matched, err := util.IsGlobExpMatch(event.Name, parameters.FileIgnores)
-				klog.V(4).Infof("Matching %s with %s. Matched %v, err: %v", event.Name, parameters.FileIgnores, matched, err)
-				if err != nil {
-					watchError = errors.Wrap(err, "unable to watch changes")
+				matched, globErr := util.IsGlobExpMatch(event.Name, parameters.FileIgnores)
+				klog.V(4).Infof("Matching %s with %s. Matched %v, err: %v", event.Name, parameters.FileIgnores, matched, globErr)
+				if globErr != nil {
+					watchError = errors.Wrap(globErr, "unable to watch changes")
 				}
 				if !alreadyInChangedFiles && !matched && !isIgnoreEvent {
 					// Append the new file change event to changedFiles if and only if the event is not a file remove event
@@ -273,9 +248,9 @@ func WatchAndPush(client *occlient.Client, out io.Writer, parameters WatchParame
 					}
 				}
 				changeLock.Unlock()
-			case err := <-watcher.Errors:
+			case watchErr := <-watcher.Errors:
 				changeLock.Lock()
-				watchError = fmt.Errorf("error watching filesystem for changes: %v", err)
+				watchError = fmt.Errorf("error watching filesystem for changes: %v", watchErr)
 				changeLock.Unlock()
 			}
 		}
@@ -412,6 +387,34 @@ func WatchAndPush(client *occlient.Client, out io.Writer, parameters WatchParame
 			<-ticker.C
 		}
 	}
+}
+
+func shouldIgnoreEvent(event fsnotify.Event) (ignoreEvent bool) {
+	if !(event.Op&fsnotify.Remove == fsnotify.Remove || event.Op&fsnotify.Rename == fsnotify.Rename) {
+		stat, err := os.Lstat(event.Name)
+		if err != nil {
+			// Some of the editors like vim and gedit, generate temporary buffer files during update to the file and deletes it soon after exiting from the editor
+			// So, its better to log the error rather than feeding it to error handler via `watchError = errors.Wrap(err, "unable to watch changes")`,
+			// which will terminate the watch
+			klog.V(4).Infof("Failed getting details of the changed file %s. Ignoring the change", event.Name)
+		}
+		// Some of the editors generate temporary buffer files during update to the file and deletes it soon after exiting from the editor
+		// So, its better to log the error rather than feeding it to error handler via `watchError = errors.Wrap(err, "unable to watch changes")`,
+		// which will terminate the watch
+		if stat == nil {
+			klog.V(4).Infof("Ignoring event for file %s as details about the file couldn't be fetched", event.Name)
+			ignoreEvent = true
+		}
+
+		// In windows, every new file created under a sub-directory of the watched directory, raises 2 events:
+		// 1. Write event for the directory under which the file was created
+		// 2. Create event for the file that was created
+		// Ignore 1 to avoid duplicate events.
+		if ignoreEvent || (stat.IsDir() && event.Op&fsnotify.Write == fsnotify.Write) {
+			ignoreEvent = true
+		}
+	}
+	return ignoreEvent
 }
 
 // DevfileWatchAndPush calls out to the WatchAndPush function.

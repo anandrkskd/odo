@@ -1,14 +1,13 @@
 package debug
 
 import (
-	"github.com/openshift/odo/pkg/kclient"
-	"github.com/openshift/odo/pkg/occlient"
+	"github.com/redhat-developer/odo/pkg/kclient"
 	"k8s.io/client-go/rest"
 
 	"fmt"
 	"net/http"
 
-	"github.com/openshift/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/log"
 	corev1 "k8s.io/api/core/v1"
 
 	k8sgenclioptions "k8s.io/cli-runtime/pkg/genericclioptions"
@@ -18,7 +17,6 @@ import (
 
 // DefaultPortForwarder implements the SPDY based port forwarder
 type DefaultPortForwarder struct {
-	client  *occlient.Client
 	kClient kclient.ClientInterface
 	k8sgenclioptions.IOStreams
 	componentName string
@@ -26,9 +24,8 @@ type DefaultPortForwarder struct {
 	projectName   string
 }
 
-func NewDefaultPortForwarder(componentName, appName string, projectName string, client *occlient.Client, kClient kclient.ClientInterface, streams k8sgenclioptions.IOStreams) *DefaultPortForwarder {
+func NewDefaultPortForwarder(componentName, appName string, projectName string, kClient kclient.ClientInterface, streams k8sgenclioptions.IOStreams) *DefaultPortForwarder {
 	return &DefaultPortForwarder{
-		client:        client,
 		kClient:       kClient,
 		IOStreams:     streams,
 		componentName: componentName,
@@ -57,15 +54,7 @@ func (f *DefaultPortForwarder) ForwardPorts(portPair string, stopChan, readyChan
 			return err
 		}
 	} else {
-		conf, err = f.client.KubeConfig.ClientConfig()
-		if err != nil {
-			return err
-		}
-
-		pod, err = f.client.GetPodUsingDeploymentConfig(f.componentName, f.appName)
-		if err != nil {
-			return err
-		}
+		conf = f.kClient.GetClientConfig()
 	}
 
 	if pod.Status.Phase != corev1.PodRunning {

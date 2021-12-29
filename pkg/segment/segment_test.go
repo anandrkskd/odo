@@ -15,14 +15,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openshift/odo/pkg/occlient"
+	"github.com/redhat-developer/odo/pkg/kclient"
+	"github.com/redhat-developer/odo/pkg/testingutil/filesystem"
 
-	"github.com/openshift/odo/pkg/testingutil/filesystem"
-
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/preference"
-	scontext "github.com/openshift/odo/pkg/segment/context"
-	"github.com/openshift/odo/pkg/version"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/preference"
+	scontext "github.com/redhat-developer/odo/pkg/segment/context"
+	"github.com/redhat-developer/odo/pkg/version"
 )
 
 type segmentResponse struct {
@@ -275,7 +274,7 @@ func TestClientUploadWithContext(t *testing.T) {
 			scontext.SetComponentType(ctx, v)
 			uploadData = fakeTelemetryData("odo create", nil, ctx)
 		case scontext.ClusterType:
-			fakeClient, _ := occlient.FakeNew()
+			fakeClient, _ := kclient.FakeNew()
 			scontext.SetClusterType(ctx, fakeClient)
 			uploadData = fakeTelemetryData("odo project set", nil, ctx)
 		}

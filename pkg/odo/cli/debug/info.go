@@ -2,13 +2,13 @@ package debug
 
 import (
 	"fmt"
-	"path/filepath"
 
-	"github.com/openshift/odo/pkg/debug"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/util"
+	"github.com/redhat-developer/odo/pkg/debug"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
 	"github.com/spf13/cobra"
 	k8sgenclioptions "k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -16,12 +16,14 @@ import (
 
 // InfoOptions contains all the options for running the info cli command.
 type InfoOptions struct {
-	componentName   string
-	applicationName string
-	Namespace       string
-	PortForwarder   *debug.DefaultPortForwarder
+	// Context
 	*genericclioptions.Context
-	contextDir string
+
+	// Flags
+	contextFlag string
+
+	// Port forwarder backend
+	PortForwarder *debug.DefaultPortForwarder
 }
 
 var (
@@ -45,33 +47,14 @@ func NewInfoOptions() *InfoOptions {
 }
 
 // Complete completes all the required options for port-forward cmd.
-func (o *InfoOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	if util.CheckPathExists(filepath.Join(o.contextDir, devfile)) {
-		o.Context, err = genericclioptions.NewDevfileContext(cmd)
-		if err != nil {
-			return err
-		}
-
-		// a small shortcut
-		env := o.Context.EnvSpecificInfo
-
-		o.componentName = env.GetName()
-		o.Namespace = env.GetNamespace()
-	} else {
-		o.Context, err = genericclioptions.NewContext(cmd)
-		if err != nil {
-			return err
-		}
-		cfg := o.Context.LocalConfigInfo
-		o.LocalConfigInfo = cfg
-
-		o.componentName = cfg.GetName()
-		o.applicationName = cfg.GetApplication()
-		o.Namespace = cfg.GetProject()
+func (o *InfoOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	o.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline))
+	if err != nil {
+		return err
 	}
 
 	// Using Discard streams because nothing important is logged
-	o.PortForwarder = debug.NewDefaultPortForwarder(o.componentName, o.applicationName, o.Namespace, o.Client, o.KClient, k8sgenclioptions.NewTestIOStreamsDiscard())
+	o.PortForwarder = debug.NewDefaultPortForwarder(o.Context.EnvSpecificInfo.GetName(), o.Context.GetApplication(), o.Context.EnvSpecificInfo.GetNamespace(), o.KClient, k8sgenclioptions.NewTestIOStreamsDiscard())
 
 	return err
 }
@@ -82,7 +65,7 @@ func (o InfoOptions) Validate() error {
 }
 
 // Run implements all the necessary functionality for port-forward cmd.
-func (o InfoOptions) Run(cmd *cobra.Command) error {
+func (o InfoOptions) Run() error {
 	if debugInfo, debugging := debug.GetInfo(o.PortForwarder); debugging {
 		if log.IsJSON() {
 			machineoutput.OutputSuccess(debugInfo)
@@ -90,7 +73,7 @@ func (o InfoOptions) Run(cmd *cobra.Command) error {
 			log.Infof("Debug is running for the component on the local port : %v", debugInfo.Spec.LocalPort)
 		}
 	} else {
-		return fmt.Errorf("debug is not running for the component %v", o.componentName)
+		return fmt.Errorf("debug is not running for the component %v", o.Context.EnvSpecificInfo.GetName())
 	}
 	return nil
 }
@@ -109,7 +92,7 @@ func NewCmdInfo(name, fullName string) *cobra.Command {
 			genericclioptions.GenericRun(opts, cmd, args)
 		},
 	}
-	genericclioptions.AddContextFlag(cmd, &opts.contextDir)
+	odoutil.AddContextFlag(cmd, &opts.contextFlag)
 
 	return cmd
 }

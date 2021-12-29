@@ -32,7 +32,7 @@ import (
 
 	"github.com/fatih/color"
 	"github.com/mattn/go-colorable"
-	"github.com/openshift/odo/pkg/log/fidget"
+	"github.com/redhat-developer/odo/pkg/log/fidget"
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
 )
@@ -262,14 +262,6 @@ func Deprecate(what, nextAction string) {
 		yellow := color.New(color.FgYellow).SprintFunc()
 		msg1 := fmt.Sprintf("%s%s%s%s%s", yellow(getWarningString()), suffixSpacing, yellow(fmt.Sprintf("%s Deprecated", what)), suffixSpacing, nextAction)
 		fmt.Fprintf(GetStderr(), " %s\n", msg1)
-	}
-}
-
-// Experimental will output in an appropriate "progress" manner
-func Experimental(a ...interface{}) {
-	if !IsJSON() {
-		yellow := color.New(color.FgYellow).SprintFunc()
-		fmt.Fprintf(GetStdout(), "%s\n", yellow(fmt.Sprintln(a...)))
 	}
 }
 

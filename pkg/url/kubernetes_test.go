@@ -5,21 +5,20 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/openshift/odo/pkg/unions"
+	"github.com/redhat-developer/odo/pkg/unions"
 	networkingv1 "k8s.io/api/networking/v1"
 
 	"github.com/devfile/library/pkg/devfile/generator"
 	"github.com/golang/mock/gomock"
 	"github.com/kylelemons/godebug/pretty"
 	routev1 "github.com/openshift/api/route/v1"
-	applabels "github.com/openshift/odo/pkg/application/labels"
-	"github.com/openshift/odo/pkg/kclient"
-	"github.com/openshift/odo/pkg/kclient/fake"
-	"github.com/openshift/odo/pkg/localConfigProvider"
-	"github.com/openshift/odo/pkg/occlient"
-	"github.com/openshift/odo/pkg/testingutil"
-	urlLabels "github.com/openshift/odo/pkg/url/labels"
-	"github.com/openshift/odo/pkg/version"
+	applabels "github.com/redhat-developer/odo/pkg/application/labels"
+	"github.com/redhat-developer/odo/pkg/kclient"
+	"github.com/redhat-developer/odo/pkg/kclient/fake"
+	"github.com/redhat-developer/odo/pkg/localConfigProvider"
+	"github.com/redhat-developer/odo/pkg/testingutil"
+	urlLabels "github.com/redhat-developer/odo/pkg/url/labels"
+	"github.com/redhat-developer/odo/pkg/version"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	extensionsv1 "k8s.io/api/extensions/v1beta1"
@@ -191,17 +190,14 @@ func Test_kubernetesClient_ListCluster(t *testing.T) {
 				return true, tt.returnedIngresses.GetExtensionV1Beta1IngresList(true), nil
 			})
 
-			fkocclient, fkocclientset := occlient.FakeNew()
-			fkocclient.SetKubeClient(fkclient)
-
-			fkocclientset.RouteClientset.PrependReactor("list", "routes", func(action ktesting.Action) (bool, runtime.Object, error) {
+			fkclientset.RouteClientset.PrependReactor("list", "routes", func(action ktesting.Action) (bool, runtime.Object, error) {
 				return true, &tt.returnedRoutes, nil
 			})
 
 			k := kubernetesClient{
 				generic:          tt.fields.generic,
 				isRouteSupported: tt.fields.isRouteSupported,
-				client:           *fkocclient,
+				client:           fkclient,
 			}
 			got, err := k.ListFromCluster()
 			if (err != nil) != tt.wantErr {
@@ -419,18 +415,15 @@ func Test_kubernetesClient_List(t *testing.T) {
 				return true, tt.returnedIngress.GetExtensionV1Beta1IngresList(true), nil
 			})
 
-			fkocclient, fkocclientset := occlient.FakeNew()
-			fkocclient.SetKubeClient(fkclient)
-
-			fkocclientset.RouteClientset.PrependReactor("list", "routes", func(action ktesting.Action) (bool, runtime.Object, error) {
+			fkclientset.RouteClientset.PrependReactor("list", "routes", func(action ktesting.Action) (bool, runtime.Object, error) {
 				return true, &tt.returnedRoutes, nil
 			})
 
-			tt.fields.generic.localConfig = mockLocalConfig
+			tt.fields.generic.localConfigProvider = mockLocalConfig
 			k := kubernetesClient{
 				generic:          tt.fields.generic,
 				isRouteSupported: tt.fields.isRouteSupported,
-				client:           *fkocclient,
+				client:           fkclient,
 			}
 			got, err := k.List()
 			if (err != nil) != tt.wantErr {
@@ -468,7 +461,7 @@ func Test_kubernetesClient_createIngress(t *testing.T) {
 			args: args{
 				url: getFakeURL("nodejs", "com", 8080, "/", "http", localConfigProvider.INGRESS, StateTypeNotPushed),
 			},
-			createdIngress: fake.GetSingleKubernetesIngress("nodejs-nodejs-app", "nodejs", "app", true, false),
+			createdIngress: fake.GetSingleKubernetesIngress("nodejs-322d0648", "nodejs", "app", true, false),
 			want:           "http://nodejs.com",
 			wantErr:        false,
 		},
@@ -478,7 +471,7 @@ func Test_kubernetesClient_createIngress(t *testing.T) {
 			args: args{
 				url: getFakeURL("example", "com", 8080, "/", "http", localConfigProvider.INGRESS, StateTypeNotPushed),
 			},
-			createdIngress: fake.GetSingleKubernetesIngress("example-nodejs-app", "nodejs", "app", true, false),
+			createdIngress: fake.GetSingleKubernetesIngress("example-38d306b1", "nodejs", "app", true, false),
 			want:           "http://example.com",
 			wantErr:        false,
 		},
@@ -492,7 +485,7 @@ func Test_kubernetesClient_createIngress(t *testing.T) {
 					return url
 				}(),
 			},
-			createdIngress:   fake.GetSingleKubernetesIngress("example-nodejs-app", "nodejs", "app", true, false),
+			createdIngress:   fake.GetSingleKubernetesIngress("example-38d306b1", "nodejs", "app", true, false),
 			defaultTLSExists: true,
 			want:             "https://example.com",
 			wantErr:          false,
@@ -507,7 +500,7 @@ func Test_kubernetesClient_createIngress(t *testing.T) {
 					return url
 				}(),
 			},
-			createdIngress:   fake.GetSingleKubernetesIngress("example-nodejs-app", "nodejs", "app", true, false),
+			createdIngress:   fake.GetSingleKubernetesIngress("example-38d306b1", "nodejs", "app", true, false),
 			defaultTLSExists: false,
 			want:             "https://example.com",
 			wantErr:          false,
@@ -539,7 +532,7 @@ func Test_kubernetesClient_createIngress(t *testing.T) {
 					return url
 				}(),
 			},
-			createdIngress:     fake.GetSingleKubernetesIngress("example-nodejs-app", "nodejs", "app", true, false),
+			createdIngress:     fake.GetSingleKubernetesIngress("example-38d306b1", "nodejs", "app", true, false),
 			defaultTLSExists:   false,
 			userGivenTLSExists: true,
 			want:               "https://example.com",
@@ -554,14 +547,12 @@ func Test_kubernetesClient_createIngress(t *testing.T) {
 
 			}
 
-			client, fakeClientSet := occlient.FakeNew()
 			fakeKClient, fakeKClientSet := kclient.FakeNewWithIngressSupports(true, false)
-			client.SetKubeClient(fakeKClient)
 
 			k := kubernetesClient{
 				generic:          tt.fields.generic,
 				isRouteSupported: tt.fields.isRouteSupported,
-				client:           *client,
+				client:           fakeKClient,
 			}
 
 			fakeKClientSet.Kubernetes.PrependReactor("list", "services", func(action ktesting.Action) (handled bool, ret runtime.Object, err error) {
@@ -575,7 +566,7 @@ func Test_kubernetesClient_createIngress(t *testing.T) {
 			fakeKClientSet.Kubernetes.PrependReactor("get", "secrets", func(action ktesting.Action) (bool, runtime.Object, error) {
 				var secretName string
 				if tt.args.url.Spec.TLSSecret == "" {
-					secretName = getDefaultTLSSecretName(tt.fields.generic.componentName, tt.fields.generic.appName)
+					secretName = getDefaultTLSSecretName(tt.args.url.Name, tt.fields.generic.componentName, tt.fields.generic.appName)
 					if action.(ktesting.GetAction).GetName() != secretName {
 						return true, nil, fmt.Errorf("get for secrets called with invalid name, want: %s,got: %s", secretName, action.(ktesting.GetAction).GetName())
 					}
@@ -629,8 +620,8 @@ func Test_kubernetesClient_createIngress(t *testing.T) {
 				t.Errorf("expected %v Kubernetes.Actions() in Create, got: %v", wantKubernetesActionLength, len(fakeKClientSet.Kubernetes.Actions()))
 			}
 
-			if len(fakeClientSet.RouteClientset.Actions()) != 0 {
-				t.Errorf("expected 0 RouteClientset.Actions() in CreateService, got: %v", fakeClientSet.RouteClientset.Actions())
+			if len(fakeKClientSet.RouteClientset.Actions()) != 0 {
+				t.Errorf("expected 0 RouteClientset.Actions() in CreateService, got: %v", fakeKClientSet.RouteClientset.Actions())
 			}
 
 			var createdIngress *networkingv1.Ingress
@@ -642,7 +633,7 @@ func Test_kubernetesClient_createIngress(t *testing.T) {
 					createIngressActionNo = 3
 				} else if !tt.defaultTLSExists {
 					createdDefaultTLS := fakeKClientSet.Kubernetes.Actions()[3].(ktesting.CreateAction).GetObject().(*corev1.Secret)
-					if createdDefaultTLS.Name != getDefaultTLSSecretName(tt.fields.generic.componentName, tt.fields.generic.appName) {
+					if createdDefaultTLS.Name != getDefaultTLSSecretName(tt.args.url.Name, tt.fields.generic.componentName, tt.fields.generic.appName) {
 						t.Errorf("default tls created with different name, want: %s,got: %s", tt.fields.generic.componentName+"-tlssecret", createdDefaultTLS.Name)
 					}
 					createIngressActionNo = 4
@@ -668,7 +659,7 @@ func Test_kubernetesClient_createIngress(t *testing.T) {
 
 			if tt.args.url.Spec.Secure {
 				if wantedIngressSpecParams.TLSSecretName == "" {
-					wantedIngressSpecParams.TLSSecretName = getDefaultTLSSecretName(tt.fields.generic.componentName, tt.fields.generic.appName)
+					wantedIngressSpecParams.TLSSecretName = getDefaultTLSSecretName(tt.args.url.Name, tt.fields.generic.componentName, tt.fields.generic.appName)
 				}
 				if !reflect.DeepEqual(createdIngress.Spec.TLS[0].SecretName, wantedIngressSpecParams.TLSSecretName) {
 					t.Errorf("ingress tls name not matching, expected: %s, got %s", wantedIngressSpecParams.TLSSecretName, createdIngress.Spec.TLS)
@@ -707,7 +698,7 @@ func Test_kubernetesClient_createRoute(t *testing.T) {
 			},
 			returnedRoute: &routev1.Route{
 				ObjectMeta: v1.ObjectMeta{
-					Name: "example-app",
+					Name: "example-38d306b1",
 					Labels: map[string]string{
 						"app.kubernetes.io/part-of":  "app",
 						"app.kubernetes.io/instance": "nodejs",
@@ -738,7 +729,7 @@ func Test_kubernetesClient_createRoute(t *testing.T) {
 			},
 			returnedRoute: &routev1.Route{
 				ObjectMeta: v1.ObjectMeta{
-					Name: "example-url-app",
+					Name: "example-url-556a0831",
 					Labels: map[string]string{
 						"app.kubernetes.io/part-of":  "app",
 						"app.kubernetes.io/instance": "nodejs",
@@ -773,7 +764,7 @@ func Test_kubernetesClient_createRoute(t *testing.T) {
 			},
 			returnedRoute: &routev1.Route{
 				ObjectMeta: v1.ObjectMeta{
-					Name: "example-url-app",
+					Name: "example-url-556a0831",
 					Labels: map[string]string{
 						"app.kubernetes.io/part-of":  "app",
 						"app.kubernetes.io/instance": "nodejs",
@@ -803,11 +794,9 @@ func Test_kubernetesClient_createRoute(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			client, fakeClientSet := occlient.FakeNew()
 			fakeKClient, fakeKClientSet := kclient.FakeNew()
-			client.SetKubeClient(fakeKClient)
 
-			fakeClientSet.RouteClientset.PrependReactor("create", "routes", func(action ktesting.Action) (bool, runtime.Object, error) {
+			fakeKClientSet.RouteClientset.PrependReactor("create", "routes", func(action ktesting.Action) (bool, runtime.Object, error) {
 				route := action.(ktesting.CreateAction).GetObject().(*routev1.Route)
 				route.Spec.Host = "host"
 				return true, route, nil
@@ -828,7 +817,7 @@ func Test_kubernetesClient_createRoute(t *testing.T) {
 			k := kubernetesClient{
 				generic:          tt.fields.generic,
 				isRouteSupported: tt.fields.isRouteSupported,
-				client:           *client,
+				client:           fakeKClient,
 			}
 			got, err := k.createRoute(tt.args.url, urlLabels.GetLabels(tt.args.url.Name, k.componentName, k.appName, true))
 			if (err != nil) != tt.wantErr {
@@ -839,11 +828,11 @@ func Test_kubernetesClient_createRoute(t *testing.T) {
 				t.Errorf("createRoute() got = %v, want %v", got, tt.want)
 			}
 
-			if len(fakeClientSet.RouteClientset.Actions()) != 1 {
-				t.Errorf("expected 1 RouteClientset.Actions() in CreateService, got: %v", len(fakeClientSet.RouteClientset.Actions()))
+			if len(fakeKClientSet.RouteClientset.Actions()) != 1 {
+				t.Errorf("expected 1 RouteClientset.Actions() in CreateService, got: %v", len(fakeKClientSet.RouteClientset.Actions()))
 			}
 
-			createdRoute := fakeClientSet.RouteClientset.Actions()[0].(ktesting.CreateAction).GetObject().(*routev1.Route)
+			createdRoute := fakeKClientSet.RouteClientset.Actions()[0].(ktesting.CreateAction).GetObject().(*routev1.Route)
 			if !reflect.DeepEqual(createdRoute.Name, tt.returnedRoute.Name) {
 				t.Errorf("route name not matching, expected: %s, got %s", tt.returnedRoute.Name, createdRoute.Name)
 			}
@@ -935,9 +924,7 @@ func Test_kubernetesClient_Create(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			client, fakeClientSet := occlient.FakeNew()
 			fakeKClient, fakeKClientSet := kclient.FakeNew()
-			client.SetKubeClient(fakeKClient)
 
 			fakeKClientSet.Kubernetes.PrependReactor("list", "deployments", func(action ktesting.Action) (bool, runtime.Object, error) {
 				return true, &appsv1.DeploymentList{Items: []appsv1.Deployment{*testingutil.CreateFakeDeployment("nodejs")}}, nil
@@ -951,7 +938,7 @@ func Test_kubernetesClient_Create(t *testing.T) {
 				}, nil
 			})
 
-			fakeClientSet.RouteClientset.PrependReactor("create", "routes", func(action ktesting.Action) (bool, runtime.Object, error) {
+			fakeKClientSet.RouteClientset.PrependReactor("create", "routes", func(action ktesting.Action) (bool, runtime.Object, error) {
 				route := action.(ktesting.CreateAction).GetObject().(*routev1.Route)
 				route.Spec.Host = "host"
 				return true, route, nil
@@ -960,7 +947,7 @@ func Test_kubernetesClient_Create(t *testing.T) {
 			k := kubernetesClient{
 				generic:          tt.fields.generic,
 				isRouteSupported: tt.fields.isRouteSupported,
-				client:           *client,
+				client:           fakeKClient,
 			}
 			got, err := k.Create(tt.args.url)
 			if (err != nil) != tt.wantErr {
@@ -988,7 +975,7 @@ func Test_kubernetesClient_Create(t *testing.T) {
 				requiredRoute := testingutil.GetSingleRoute(tt.args.url.Name, tt.args.url.Spec.Port, tt.fields.generic.componentName, tt.fields.generic.appName)
 				requiredRoute.Labels["app"] = tt.fields.generic.appName
 
-				createdRoute := fakeClientSet.RouteClientset.Actions()[0].(ktesting.CreateAction).GetObject().(*routev1.Route)
+				createdRoute := fakeKClientSet.RouteClientset.Actions()[0].(ktesting.CreateAction).GetObject().(*routev1.Route)
 				if !reflect.DeepEqual(createdRoute.Labels, requiredRoute.Labels) {
 					t.Errorf("route labels not matching, %v", pretty.Compare(requiredRoute.Labels, createdRoute.Labels))
 				}

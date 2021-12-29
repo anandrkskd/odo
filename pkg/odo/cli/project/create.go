@@ -3,11 +3,12 @@ package project
 import (
 	"fmt"
 
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/project"
-	scontext "github.com/openshift/odo/pkg/segment/context"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/project"
+	"github.com/redhat-developer/odo/pkg/segment/context"
 
 	"github.com/spf13/cobra"
 
@@ -31,12 +32,14 @@ var (
 
 // ProjectCreateOptions encapsulates the options for the odo project create command
 type ProjectCreateOptions struct {
-	// name of the project
-	projectName string
-	wait        bool
-
-	// generic context options common to all commands
+	// Context
 	*genericclioptions.Context
+
+	// Parameters
+	projectName string
+
+	// Flags
+	waitFlag bool
 }
 
 // NewProjectCreateOptions creates a ProjectCreateOptions instance
@@ -45,34 +48,36 @@ func NewProjectCreateOptions() *ProjectCreateOptions {
 }
 
 // Complete completes ProjectCreateOptions after they've been created
-func (pco *ProjectCreateOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
+func (pco *ProjectCreateOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
 	pco.projectName = args[0]
-	pco.Context, err = genericclioptions.NewContext(cmd)
-	return
+	pco.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline))
+	if err != nil {
+		return err
+	}
+	if context.GetTelemetryStatus(cmdline.Context()) {
+		context.SetClusterType(cmdline.Context(), pco.KClient)
+	}
+	return nil
 }
 
 // Validate validates the parameters of the ProjectCreateOptions
-func (pco *ProjectCreateOptions) Validate() (err error) {
-	return
+func (pco *ProjectCreateOptions) Validate() error {
+	return nil
 }
 
 // Run runs the project create command
-func (pco *ProjectCreateOptions) Run(cmd *cobra.Command) (err error) {
-	if scontext.GetTelemetryStatus(cmd.Context()) {
-		scontext.SetClusterType(cmd.Context(), pco.Client)
-	}
-
+func (pco *ProjectCreateOptions) Run() (err error) {
 	// Create the "spinner"
 	s := &log.Status{}
 
 	// If the --wait parameter has been passed, we add a spinner..
-	if pco.wait {
+	if pco.waitFlag {
 		s = log.Spinner("Waiting for project to come up")
 		defer s.End(false)
 	}
 
 	// Create the project & end the spinner (if there is any..)
-	err = project.Create(pco.Context, pco.projectName, pco.wait)
+	err = project.Create(pco.Context.KClient, pco.projectName, pco.waitFlag)
 	if err != nil {
 		return err
 	}
@@ -82,7 +87,7 @@ func (pco *ProjectCreateOptions) Run(cmd *cobra.Command) (err error) {
 	log.Successf(successMessage)
 
 	// Set the current project when created
-	err = project.SetCurrent(pco.Context, pco.projectName)
+	err = project.SetCurrent(pco.Context.KClient, pco.projectName)
 	if err != nil {
 		return err
 	}
@@ -95,7 +100,7 @@ func (pco *ProjectCreateOptions) Run(cmd *cobra.Command) (err error) {
 		machineoutput.OutputSuccess(prj)
 	}
 
-	return
+	return nil
 }
 
 // NewCmdProjectCreate creates the project create command
@@ -114,6 +119,6 @@ func NewCmdProjectCreate(name, fullName string) *cobra.Command {
 		},
 	}
 
-	projectCreateCmd.Flags().BoolVarP(&o.wait, "wait", "w", false, "Wait until the project is ready")
+	projectCreateCmd.Flags().BoolVarP(&o.waitFlag, "wait", "w", false, "Wait until the project is ready")
 	return projectCreateCmd
 }

@@ -14,28 +14,33 @@ import (
 	"text/tabwriter"
 
 	"github.com/ghodss/yaml"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	svc "github.com/openshift/odo/pkg/service"
-	olm "github.com/operator-framework/api/pkg/operators/v1alpha1"
+	"github.com/go-openapi/strfmt"
+	"github.com/go-openapi/validate"
 	"github.com/pkg/errors"
-	"github.com/spf13/cobra"
+	"github.com/redhat-developer/odo/pkg/devfile"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	svc "github.com/redhat-developer/odo/pkg/service"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
+var (
+	ErrNoMetadataName = errors.New("invalid \"metadata\" in the yaml; provide a valid \"metadata.name\"")
+)
+
 // CompleteServiceCreate contains logic to complete the "odo service create" call for the case of Operator backend
-func (b *OperatorBackend) CompleteServiceCreate(o *CreateOptions, cmd *cobra.Command, args []string) (err error) {
+func (b *OperatorBackend) CompleteServiceCreate(o *CreateOptions, args []string) (err error) {
 	// since interactive mode is not supported for Operators yet, set it to false
 	o.interactive = false
 
 	// if user has just used "odo service create", simply return
-	if o.fromFile == "" && len(args) == 0 {
+	if o.fromFileFlag == "" && len(args) == 0 {
 		return
 	}
 
 	// if user wants to create service from file and use a name given on CLI
-	if o.fromFile != "" {
+	if o.fromFileFlag != "" {
 		if len(args) == 1 {
 			o.ServiceName = args[0]
 		}
@@ -56,74 +61,82 @@ func (b *OperatorBackend) CompleteServiceCreate(o *CreateOptions, cmd *cobra.Com
 	return nil
 }
 
-func (b *OperatorBackend) ValidateServiceCreate(o *CreateOptions) (err error) {
-	d := svc.NewDynamicCRD()
+func (b *OperatorBackend) ValidateServiceCreate(o *CreateOptions) error {
+	u := unstructured.Unstructured{}
 	// if the user wants to create service from a file, we check for
 	// existence of file and validate if the requested operator and CR
 	// exist on the cluster
-	if o.fromFile != "" {
-		if _, err := os.Stat(o.fromFile); err != nil {
+	if o.fromFileFlag != "" {
+		if _, err := os.Stat(o.fromFileFlag); err != nil {
 			return errors.Wrap(err, "unable to find specified file")
 		}
 
 		// Parse the file to find Operator and CR info
-		fileContents, err := ioutil.ReadFile(o.fromFile)
+		fileContents, err := ioutil.ReadFile(o.fromFileFlag)
 		if err != nil {
 			return err
 		}
 
-		err = yaml.Unmarshal(fileContents, &d.OriginalCRD)
+		err = yaml.Unmarshal(fileContents, &u.Object)
 		if err != nil {
 			return err
 		}
 
-		// Check if the operator and the CR exist on cluster
-		var csv olm.ClusterServiceVersion
-		b.CustomResource, csv, err = svc.GetCSV(o.KClient, d.OriginalCRD)
-		if err != nil {
-			return err
+		gvk := u.GroupVersionKind()
+		b.group, b.version, b.kind = gvk.Group, gvk.Version, gvk.Kind
+
+		if u.GetName() == "" {
+			return ErrNoMetadataName
 		}
 
-		// all is well, let's populate the fields required for creating operator backed service
-		b.group, b.version, b.resource, err = svc.GetGVRFromOperator(csv, b.CustomResource)
-		if err != nil {
-			return err
-		}
-
-		err = d.ValidateMetadataInCRD()
-		if err != nil {
-			return err
-		}
-
-		if o.ServiceName != "" && !o.DryRun {
+		if o.ServiceName != "" && !o.DryRunFlag {
 			// First check if service with provided name already exists
-			svcFullName := strings.Join([]string{b.CustomResource, o.ServiceName}, "/")
-			exists, err := svc.OperatorSvcExists(o.KClient, svcFullName)
-			if err != nil {
-				return err
+			svcFullName := strings.Join([]string{b.kind, o.ServiceName}, "/")
+			exists, e := svc.OperatorSvcExists(o.KClient, svcFullName)
+			if e != nil {
+				return e
 			}
 			if exists {
 				return fmt.Errorf("service %q already exists; please provide a different name or delete the existing service first", svcFullName)
 			}
-
-			d.SetServiceName(o.ServiceName)
+			u.SetName(o.ServiceName)
 		} else {
-			o.ServiceName, err = d.GetServiceNameFromCRD()
-			if err != nil {
-				return err
-			}
+			o.ServiceName = u.GetName()
 		}
 
-		// CRD is valid. We can use it further to create a service from it.
-		b.CustomResourceDefinition = d.OriginalCRD
+		csvPtr, err := o.KClient.GetCSVWithCR(u.GetKind())
+		if err != nil {
+			// error only occurs when OperatorHub is not installed.
+			// k8s doesn't have it installed by default but OCP does
+			return err
+		}
+		csv := *csvPtr
 
-		return nil
+		// CRD is valid. We can use it further to create a service from it.
+		b.CustomResourceDefinition = u.Object
+
+		// Validate spec
+		hasCR, cr := o.KClient.CheckCustomResourceInCSV(b.kind, &csv)
+		if !hasCR {
+			return fmt.Errorf("the %q resource doesn't exist in specified %q operator", b.CustomResource, b.group)
+		}
+
+		crd, err := o.KClient.GetCRDSpec(cr, b.group, b.kind)
+		if err != nil {
+			return err
+		}
+
+		err = validate.AgainstSchema(crd, u.Object["spec"], strfmt.Default)
+		if err != nil {
+			return err
+		}
+
 	} else if b.CustomResource != "" {
 		// make sure that CSV of the specified ServiceType exists
 		csv, err := o.KClient.GetClusterServiceVersion(o.ServiceType)
 		if err != nil {
 			// error only occurs when OperatorHub is not installed.
-			// k8s does't have it installed by default but OCP does
+			// k8s doesn't have it installed by default but OCP does
 			return err
 		}
 		b.group, b.version, b.resource, err = svc.GetGVRFromOperator(csv, b.CustomResource)
@@ -136,52 +149,62 @@ func (b *OperatorBackend) ValidateServiceCreate(o *CreateOptions) (err error) {
 			o.ServiceName = strings.ToLower(b.CustomResource)
 		}
 
-		if len(o.parameters) != 0 {
-			builtCRD, err := b.buildCRDfromParams(o, csv)
-			if err != nil {
-				return err
-			}
-
-			d.OriginalCRD = builtCRD
-		} else {
-			almExample, err := svc.GetAlmExample(csv, b.CustomResource, o.ServiceType)
-			if err != nil {
-				return err
-			}
-
-			d.OriginalCRD = almExample
+		hasCR, cr := o.KClient.CheckCustomResourceInCSV(b.CustomResource, &csv)
+		if !hasCR {
+			return fmt.Errorf("the %q resource doesn't exist in specified %q operator", b.CustomResource, b.group)
 		}
 
-		if o.ServiceName != "" && !o.DryRun {
+		crd, err := o.KClient.GetCRDSpec(cr, b.group, b.CustomResource)
+		if err != nil {
+			return err
+		}
+
+		if len(o.parametersFlag) != 0 {
+			builtCRD, e := svc.BuildCRDFromParams(o.ParametersMap, crd, b.group, b.version, b.CustomResource)
+			if e != nil {
+				return e
+			}
+
+			u.Object = builtCRD
+		} else {
+			almExample, e := svc.GetAlmExample(csv, b.CustomResource, o.ServiceType)
+			if e != nil {
+				return e
+			}
+
+			u.Object = almExample
+		}
+
+		if o.ServiceName != "" && !o.DryRunFlag {
 			// First check if service with provided name already exists
 			svcFullName := strings.Join([]string{b.CustomResource, o.ServiceName}, "/")
-			exists, err := svc.OperatorSvcExists(o.KClient, svcFullName)
-			if err != nil {
-				return err
+			exists, e := svc.OperatorSvcExists(o.KClient, svcFullName)
+			if e != nil {
+				return e
 			}
 			if exists {
 				return fmt.Errorf("service %q already exists; please provide a different name or delete the existing service first", svcFullName)
 			}
 		}
 
-		d.SetServiceName(o.ServiceName)
+		u.SetName(o.ServiceName)
+		if u.GetName() == "" {
+			return ErrNoMetadataName
+		}
 
-		err = d.ValidateMetadataInCRD()
+		// CRD is valid. We can use it further to create a service from it.
+		b.CustomResourceDefinition = u.Object
+
+		if o.ServiceName == "" {
+			o.ServiceName = u.GetName()
+		}
+
+		// Validate spec
+		err = validate.AgainstSchema(crd, u.Object["spec"], strfmt.Default)
 		if err != nil {
 			return err
 		}
 
-		// CRD is valid. We can use it further to create a service from it.
-		b.CustomResourceDefinition = d.OriginalCRD
-
-		if o.ServiceName == "" {
-			o.ServiceName, err = d.GetServiceNameFromCRD()
-			if err != nil {
-				return err
-			}
-		}
-
-		return nil
 	} else {
 		// This block is executed only when user has neither provided a
 		// file nor a valid `odo service create <operator-name>` to start
@@ -191,6 +214,8 @@ func (b *OperatorBackend) ValidateServiceCreate(o *CreateOptions) (err error) {
 
 		return fmt.Errorf("please use a valid command to start an Operator backed service; desired format: %q", "odo service create <operator-name>/<crd-name>")
 	}
+
+	return nil
 }
 
 func (b *OperatorBackend) RunServiceCreate(o *CreateOptions) (err error) {
@@ -198,7 +223,7 @@ func (b *OperatorBackend) RunServiceCreate(o *CreateOptions) (err error) {
 
 	// if cluster has resources of type CSV and o.CustomResource is not
 	// empty, we're expected to create an Operator backed service
-	if o.DryRun {
+	if o.DryRunFlag {
 		// if it's dry run, only print the alm-example (o.CustomResourceDefinition) and exit
 		jsonCR, err := json.MarshalIndent(b.CustomResourceDefinition, "", "  ")
 		if err != nil {
@@ -216,13 +241,13 @@ func (b *OperatorBackend) RunServiceCreate(o *CreateOptions) (err error) {
 		return nil
 	} else {
 
-		if o.inlined {
+		if o.inlinedFlag {
 			crdYaml, err := yaml.Marshal(b.CustomResourceDefinition)
 			if err != nil {
 				return err
 			}
 
-			err = svc.AddKubernetesComponentToDevfile(string(crdYaml), o.ServiceName, o.EnvSpecificInfo.GetDevfileObj())
+			err = devfile.AddKubernetesComponentToDevfile(string(crdYaml), o.ServiceName, o.EnvSpecificInfo.GetDevfileObj())
 			if err != nil {
 				return err
 			}
@@ -233,7 +258,7 @@ func (b *OperatorBackend) RunServiceCreate(o *CreateOptions) (err error) {
 				return err
 			}
 
-			err = svc.AddKubernetesComponent(string(crdYaml), o.ServiceName, o.componentContext, o.EnvSpecificInfo.GetDevfileObj())
+			err = devfile.AddKubernetesComponent(string(crdYaml), o.ServiceName, o.contextFlag, o.EnvSpecificInfo.GetDevfileObj())
 			if err != nil {
 				return err
 			}
@@ -257,7 +282,7 @@ func (b *OperatorBackend) ServiceDefined(ctx *genericclioptions.Context, name st
 	if err != nil {
 		return false, err
 	}
-	return svc.IsDefined(instanceName, ctx.EnvSpecificInfo.GetDevfileObj())
+	return devfile.IsComponentDefined(instanceName, ctx.EnvSpecificInfo.GetDevfileObj())
 }
 
 func (b *OperatorBackend) DeleteService(o *DeleteOptions, name string, application string) error {
@@ -267,21 +292,12 @@ func (b *OperatorBackend) DeleteService(o *DeleteOptions, name string, applicati
 		return err
 	}
 
-	err = svc.DeleteKubernetesComponentFromDevfile(instanceName, o.EnvSpecificInfo.GetDevfileObj(), o.componentContext)
+	err = devfile.DeleteKubernetesComponentFromDevfile(instanceName, o.EnvSpecificInfo.GetDevfileObj(), o.contextFlag)
 	if err != nil {
 		return errors.Wrap(err, "failed to delete service from the devfile")
 	}
 
 	return nil
-}
-
-func (b *OperatorBackend) buildCRDfromParams(o *CreateOptions, csv olm.ClusterServiceVersion) (map[string]interface{}, error) {
-	hasCR, cr := o.KClient.CheckCustomResourceInCSV(b.CustomResource, &csv)
-	if !hasCR {
-		return nil, fmt.Errorf("the %q resource doesn't exist in specified %q operator", b.CustomResource, o.ServiceType)
-	}
-
-	return svc.BuildCRDFromParams(cr, o.ParametersMap)
 }
 
 func (b *OperatorBackend) DescribeService(o *DescribeOptions, serviceName, app string) error {
@@ -299,7 +315,7 @@ func (b *OperatorBackend) DescribeService(o *DescribeOptions, serviceName, app s
 		}
 	}
 
-	devfileList, err := svc.ListDevfileServices(o.EnvSpecificInfo.GetDevfileObj(), o.componentContext)
+	devfileList, err := svc.ListDevfileServices(o.KClient, o.EnvSpecificInfo.GetDevfileObj(), o.contextFlag)
 	if err != nil {
 		return err
 	}

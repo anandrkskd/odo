@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/kylelemons/godebug/pretty"
-	"github.com/openshift/odo/pkg/testingutil/filesystem"
+	"github.com/redhat-developer/odo/pkg/testingutil/filesystem"
 )
 
 func TestCheckGitIgnoreFile(t *testing.T) {
@@ -60,14 +60,14 @@ func TestCheckGitIgnoreFile(t *testing.T) {
 
 		t.Run(tt.testName, func(t *testing.T) {
 
-			gitIgnoreFilePath, err := checkGitIgnoreFile(tt.directory, fs)
+			gitIgnoreFilePath, err := touchGitIgnoreFile(tt.directory, fs)
 
 			if tt.want != gitIgnoreFilePath {
-				t.Errorf("checkGitIgnoreFile unexpected error %v, while creating .gitignore file", err)
+				t.Errorf("touchGitIgnoreFile unexpected error %v, while creating .gitignore file", err)
 			}
 
 			if !tt.wantErr == (err != nil) {
-				t.Errorf("checkGitIgnoreFile unexpected error %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("touchGitIgnoreFile unexpected error %v, wantErr %v", err, tt.wantErr)
 			}
 		})
 	}
@@ -265,7 +265,7 @@ func createGitFolderAndFiles(tempDirectoryName string, fs filesystem.Filesystem)
 		return err
 	}
 
-	err = fs.MkdirAll(filepath.Join(tempDirectoryName, fileIndexDirectory), 0755)
+	err = fs.MkdirAll(filepath.Join(tempDirectoryName, DotOdoDirectory), 0755)
 	if err != nil {
 		return err
 	}

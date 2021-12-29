@@ -1,11 +1,12 @@
 package project
 
 import (
+	"os"
 	"strings"
 
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
-	"github.com/openshift/odo/tests/helper"
+	"github.com/redhat-developer/odo/tests/helper"
 	"github.com/tidwall/gjson"
 )
 
@@ -81,7 +82,7 @@ var _ = Describe("odo project command tests", func() {
 		var projectName string
 
 		BeforeEach(func() {
-			projectName = helper.RandString(6)
+			projectName = "cmd-project-" + helper.RandString(6)
 			helper.Cmd("odo", "project", "create", projectName).ShouldPass()
 		})
 
@@ -91,13 +92,40 @@ var _ = Describe("odo project command tests", func() {
 		})
 	})
 
+	When("user is logged out", func() {
+		var token string
+		BeforeEach(func() {
+			if os.Getenv("KUBERNETES") == "true" {
+				Skip("Openshift specific scenario.")
+			}
+			ocRunner := helper.NewOcRunner("oc")
+			token = ocRunner.GetToken()
+			helper.Cmd("odo", "logout").ShouldPass()
+		})
+		AfterEach(func() {
+			helper.Cmd("odo", "login", "--token", token).ShouldPass()
+		})
+		It("should show login message when setting project and not login", func() {
+			err := helper.Cmd("odo", "project", "set", "something").ShouldFail().Err()
+			Expect(err).To(ContainSubstring("Unauthorized to access the cluster"))
+		})
+		It("should show login message when deleting project and not login", func() {
+			err := helper.Cmd("odo", "project", "delete", "something").ShouldFail().Err()
+			Expect(err).To(ContainSubstring("Unauthorized to access the cluster"))
+		})
+	})
+
 	When("creating a new project with -o json", func() {
 		var projectName string
 		var output string
 
 		BeforeEach(func() {
-			projectName = helper.RandString(6)
+			projectName = "cmd-project-" + helper.RandString(6)
 			output = helper.Cmd("odo", "project", "create", projectName, "-o", "json").ShouldPass().Out()
+		})
+
+		AfterEach(func() {
+			helper.Cmd("odo", "project", "delete", "-f", projectName)
 		})
 
 		It("should display information of created project", func() {

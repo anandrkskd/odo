@@ -4,11 +4,12 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/openshift/odo/pkg/envinfo"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/envinfo"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
 	"github.com/spf13/cobra"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 )
@@ -28,8 +29,11 @@ var (
 
 // ViewOptions encapsulates the options for the command
 type ViewOptions struct {
-	context string
-	cfg     *envinfo.EnvSpecificInfo
+	// Env context
+	cfg *envinfo.EnvSpecificInfo
+
+	// Flags
+	contextFlag string
 }
 
 // NewViewOptions creates a new ViewOptions instance
@@ -38,8 +42,8 @@ func NewViewOptions() *ViewOptions {
 }
 
 // Complete completes ViewOptions after they've been created
-func (o *ViewOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	o.cfg, err = envinfo.NewEnvSpecificInfo(o.context)
+func (o *ViewOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	o.cfg, err = envinfo.NewEnvSpecificInfo(o.contextFlag)
 	if err != nil {
 		return errors.Wrap(err, "failed to load environment file")
 	}
@@ -57,7 +61,7 @@ func (o *ViewOptions) Validate() (err error) {
 }
 
 // Run contains the logic for the command
-func (o *ViewOptions) Run(cmd *cobra.Command) (err error) {
+func (o *ViewOptions) Run() (err error) {
 	info := envinfo.NewInfo(o.cfg.GetComponentSettings())
 	if log.IsJSON() {
 		machineoutput.OutputSuccess(info)
@@ -83,7 +87,7 @@ func NewCmdView(name, fullName string) *cobra.Command {
 		},
 	}
 
-	envViewCmd.Flags().StringVar(&o.context, "context", "", "Use given context directory as a source for component settings")
+	envViewCmd.Flags().StringVar(&o.contextFlag, "context", "", "Use given context directory as a source for component settings")
 
 	return envViewCmd
 }

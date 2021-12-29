@@ -6,7 +6,7 @@ import (
 
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
-	"github.com/openshift/odo/tests/helper"
+	"github.com/redhat-developer/odo/tests/helper"
 )
 
 var _ = Describe("odo devfile catalog command tests", func() {
@@ -87,7 +87,7 @@ var _ = Describe("odo devfile catalog command tests", func() {
 
 			wantOutput := []string{
 				"odo.dev/v1alpha1",
-				"devfileItems",
+				"items",
 				"java-openliberty",
 				"java-springboot",
 				"nodejs",

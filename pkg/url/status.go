@@ -2,17 +2,15 @@ package url
 
 import (
 	"crypto/tls"
-	"fmt"
 	"net/http"
 	"time"
 
-	"github.com/openshift/odo/pkg/localConfigProvider"
+	"github.com/redhat-developer/odo/pkg/localConfigProvider"
 
 	routev1 "github.com/openshift/api/route/v1"
-	"github.com/openshift/odo/pkg/kclient"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/occlient"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/kclient"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
 
 	"k8s.io/klog"
 )
@@ -23,7 +21,7 @@ const (
 )
 
 // StartURLHttpRequestStatusWatchForK8S begins testing URLs for responses, outputting the result to console
-func StartURLHttpRequestStatusWatchForK8S(occlient *occlient.Client, client kclient.ClientInterface, localConfigProvider *localConfigProvider.LocalConfigProvider, loggingClient machineoutput.MachineEventLoggingClient) {
+func StartURLHttpRequestStatusWatchForK8S(client kclient.ClientInterface, localConfigProvider *localConfigProvider.LocalConfigProvider, loggingClient machineoutput.MachineEventLoggingClient) {
 
 	// This is a non-blocking function so that other status watchers may start as needed
 	go func() {
@@ -32,7 +30,7 @@ func StartURLHttpRequestStatusWatchForK8S(occlient *occlient.Client, client kcli
 
 		for {
 			var err error
-			urlList, err = getURLsForKubernetes(occlient, client, *localConfigProvider, true)
+			urlList, err = getURLsForKubernetes(client, *localConfigProvider, true)
 
 			if err == nil {
 				// Success!
@@ -63,26 +61,20 @@ func startURLTester(urlsToTest [][]statusURL, loggingClient machineoutput.Machin
 	}
 }
 
-func getURLsForKubernetes(oclient *occlient.Client, client kclient.ClientInterface, localConfig localConfigProvider.LocalConfigProvider, ignoreUnpushed bool) ([]statusURL, error) {
-	componentName := localConfig.GetName()
+func getURLsForKubernetes(client kclient.ClientInterface, lcProvider localConfigProvider.LocalConfigProvider, ignoreUnpushed bool) ([]statusURL, error) {
+	var err error
+	componentName := lcProvider.GetName()
 
 	routesSupported := false
 
-	if oclient != nil {
-		var err error
-
-		if routesSupported, err = oclient.IsRouteSupported(); err != nil {
-			// Fallback to Kubernetes client on error
-			routesSupported = false
-		}
-
-	} else {
-		return []statusURL{}, fmt.Errorf("the client is nil")
+	if routesSupported, err = client.IsRouteSupported(); err != nil {
+		// Fallback to Kubernetes client on error
+		routesSupported = false
 	}
 
 	urlClient := NewClient(ClientOptions{
-		LocalConfigProvider: localConfig,
-		OCClient:            *oclient,
+		LocalConfigProvider: lcProvider,
+		Client:              client,
 		IsRouteSupported:    routesSupported,
 	})
 	urls, err := urlClient.List()
@@ -103,10 +95,10 @@ func getURLsForKubernetes(oclient *occlient.Client, client kclient.ClientInterfa
 
 		if u.Spec.Kind != localConfigProvider.ROUTE {
 			protocol = GetProtocol(routev1.Route{}, ConvertExtensionV1IngressURLToIngress(u, componentName))
-			properURL = GetURLString(protocol, "", u.Spec.Host, false)
+			properURL = GetURLString(protocol, "", u.Spec.Host)
 		} else {
 			protocol = u.Spec.Protocol
-			properURL = GetURLString(protocol, u.Spec.Host, "", false)
+			properURL = GetURLString(protocol, u.Spec.Host, "")
 		}
 
 		statusURLVal := statusURL{

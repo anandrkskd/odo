@@ -11,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/openshift/odo/pkg/testingutil/filesystem"
+	"github.com/redhat-developer/odo/pkg/testingutil/filesystem"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/klog"
 )
@@ -90,6 +90,8 @@ func createDebugInfoFile(f *DefaultPortForwarder, portPair string, fs filesystem
 	if err != nil {
 		return err
 	}
+	defer file.Close() // #nosec G307
+
 	_, err = file.Write(odoDebugPathData)
 	if err != nil {
 		return err

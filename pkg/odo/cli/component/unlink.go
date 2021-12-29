@@ -3,11 +3,11 @@ package component
 import (
 	"fmt"
 
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
 
-	svc "github.com/openshift/odo/pkg/service"
-
-	"github.com/openshift/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/odo/util"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 
 	"github.com/spf13/cobra"
@@ -38,8 +38,11 @@ For this command to be successful, the service or component needs to have been l
 
 // UnlinkOptions encapsulates the options for the odo link command
 type UnlinkOptions struct {
-	componentContext string
+	// Common link/unlink context
 	*commonLinkOptions
+
+	// Flags
+	contextFlag string
 }
 
 // NewUnlinkOptions creates a new UnlinkOptions instance
@@ -50,22 +53,14 @@ func NewUnlinkOptions() *UnlinkOptions {
 }
 
 // Complete completes UnlinkOptions after they've been created
-func (o *UnlinkOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	o.commonLinkOptions.csvSupport, _ = svc.IsCSVSupported()
-	err = o.complete(name, cmd, args, o.componentContext)
+func (o *UnlinkOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	err = o.complete(name, cmdline, args, o.contextFlag)
 	if err != nil {
 		return err
 	}
 
-	o.csvSupport, err = o.Client.GetKubeClient().IsCSVSupported()
-	if err != nil {
-		return err
-	}
-
-	if o.csvSupport && o.Context.EnvSpecificInfo != nil {
+	if o.csvSupport {
 		o.operation = o.KClient.UnlinkSecret
-	} else {
-		o.operation = o.Client.UnlinkSecret
 	}
 	return err
 }
@@ -76,7 +71,7 @@ func (o *UnlinkOptions) Validate() (err error) {
 }
 
 // Run contains the logic for the odo link command
-func (o *UnlinkOptions) Run(cmd *cobra.Command) (err error) {
+func (o *UnlinkOptions) Run() (err error) {
 	return o.run()
 }
 
@@ -100,7 +95,7 @@ func NewCmdUnlink(name, fullName string) *cobra.Command {
 	//Adding `--component` flag
 	AddComponentFlag(unlinkCmd)
 	// Adding context flag
-	genericclioptions.AddContextFlag(unlinkCmd, &o.componentContext)
+	odoutil.AddContextFlag(unlinkCmd, &o.contextFlag)
 
 	return unlinkCmd
 }

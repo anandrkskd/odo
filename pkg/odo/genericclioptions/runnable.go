@@ -11,30 +11,31 @@ import (
 	"syscall"
 	"time"
 
-	commonutil "github.com/openshift/odo/pkg/util"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	commonutil "github.com/redhat-developer/odo/pkg/util"
 	"gopkg.in/AlecAivazis/survey.v1/terminal"
 
-	"github.com/openshift/odo/pkg/version"
+	"github.com/redhat-developer/odo/pkg/version"
 
-	"github.com/openshift/odo/pkg/odo/cli/ui"
+	"github.com/redhat-developer/odo/pkg/odo/cli/ui"
 	"gopkg.in/AlecAivazis/survey.v1"
 
-	"github.com/openshift/odo/pkg/preference"
-	"github.com/openshift/odo/pkg/segment"
-	scontext "github.com/openshift/odo/pkg/segment/context"
+	"github.com/redhat-developer/odo/pkg/preference"
+	"github.com/redhat-developer/odo/pkg/segment"
+	scontext "github.com/redhat-developer/odo/pkg/segment/context"
 	"k8s.io/klog"
 
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/odo/util"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
 
 type Runnable interface {
-	Complete(name string, cmd *cobra.Command, args []string) error
+	Complete(name string, cmdline cmdline.Cmdline, args []string) error
 	Validate() error
-	Run(cmd *cobra.Command) error
+	Run() error
 }
 
 func GenericRun(o Runnable, cmd *cobra.Command, args []string) {
@@ -54,7 +55,7 @@ func GenericRun(o Runnable, cmd *cobra.Command, args []string) {
 			klog.V(4).Infof("Skipping telemetry question due to %s=%t\n", segment.DisableTelemetryEnv, disableTelemetry)
 		} else {
 			var consentTelemetry bool
-			prompt := &survey.Confirm{Message: "Help odo improve by allowing it to collect usage data. Read about our privacy statement: https://developers.redhat.com/article/tool-data-collection. You can change your preference later by changing the ConsentTelemetry preference.", Default: false}
+			prompt := &survey.Confirm{Message: "Help odo improve by allowing it to collect usage data. Read about our privacy statement: https://developers.redhat.com/article/tool-data-collection. You can change your preference later by changing the ConsentTelemetry preference.", Default: true}
 			err = survey.AskOne(prompt, &consentTelemetry, nil)
 			ui.HandleError(err)
 			if err == nil {
@@ -76,13 +77,13 @@ func GenericRun(o Runnable, cmd *cobra.Command, args []string) {
 
 	// CheckMachineReadableOutput
 	// fixes / checks all related machine readable output functions
-	CheckMachineReadableOutputCommand(cmd)
+	util.LogErrorAndExit(CheckMachineReadableOutputCommand(cmd), "")
 
 	// LogErrorAndExit is used so that we get -o (jsonoutput) for cmds which have json output implemented
 	util.LogErrorAndExit(checkConflictingFlags(cmd, args), "")
 	// Run completion, validation and run.
 	// Only upload data to segment for completion and validation if a non-nil error is returned.
-	err = o.Complete(cmd.Name(), cmd, args)
+	err = o.Complete(cmd.Name(), cmdline.NewCobra(cmd), args)
 	if err != nil {
 		startTelemetry(cmd, err, startTime)
 	}
@@ -94,7 +95,7 @@ func GenericRun(o Runnable, cmd *cobra.Command, args []string) {
 	}
 	util.LogErrorAndExit(err, "")
 
-	err = o.Run(cmd)
+	err = o.Run()
 	startTelemetry(cmd, err, startTime)
 	util.LogErrorAndExit(err, "")
 }
@@ -188,7 +189,7 @@ func stringFlagLookup(cmd *cobra.Command, flagName string) string {
 
 // CheckMachineReadableOutputCommand performs machine-readable output functions required to
 // have it work correctly
-func CheckMachineReadableOutputCommand(cmd *cobra.Command) {
+func CheckMachineReadableOutputCommand(cmd *cobra.Command) error {
 
 	// Get the needed values
 	outputFlag := pflag.Lookup("o")
@@ -197,8 +198,7 @@ func CheckMachineReadableOutputCommand(cmd *cobra.Command) {
 
 	// Check the valid output
 	if hasFlagChanged && outputFlag.Value.String() != "json" {
-		log.Error("Please input a valid output format for -o, available format: json")
-		os.Exit(1)
+		return fmt.Errorf("Please input a valid output format for -o, available format: json")
 	}
 
 	// Check that if -o json has been passed, that the command actually USES json.. if not, error out.
@@ -207,9 +207,8 @@ func CheckMachineReadableOutputCommand(cmd *cobra.Command) {
 		// By default we "disable" logging, so activate it so that the below error can be shown.
 		_ = flag.Set("o", "")
 
-		// Output the error
-		log.Error("Machine readable output is not yet implemented for this command")
-		os.Exit(1)
+		// Return the error
+		return fmt.Errorf("Machine readable output is not yet implemented for this command")
 	}
 
 	// Before running anything, we will make sure that no verbose output is made
@@ -226,4 +225,5 @@ func CheckMachineReadableOutputCommand(cmd *cobra.Command) {
 			_ = flag.CommandLine.Set("v", level)
 		}
 	}
+	return nil
 }

@@ -6,9 +6,10 @@ import (
 
 	devfilev1 "github.com/devfile/api/v2/pkg/apis/workspaces/v1alpha2"
 	"github.com/devfile/library/pkg/devfile/parser/data/v2/common"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/util"
 	"k8s.io/klog"
 )
 
@@ -145,7 +146,7 @@ func (a GenericAdapter) ExecDevfile(commandsMap PushCommandsMap, componentExists
 			}
 		}
 
-		restart := IsRestartRequired(command.Exec.HotReloadCapable, params.RunModeChanged)
+		restart := IsRestartRequired(util.SafeGetBool(command.Exec.HotReloadCapable), params.RunModeChanged)
 
 		// if we need to restart, issue supervisor command to stop all running commands first
 		// we do not need to restart Hot reload capable commands
@@ -221,5 +222,13 @@ func (a GenericAdapter) ExecDevfileEvent(events []string, eventType DevfileEvent
 			}
 		}
 	}
+	return nil
+}
+
+func (a GenericAdapter) ApplyComponent(component string) error {
+	return nil
+}
+
+func (a GenericAdapter) UnApplyComponent(component string) error {
 	return nil
 }

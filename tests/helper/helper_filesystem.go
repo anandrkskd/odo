@@ -11,7 +11,7 @@ import (
 
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
-	"github.com/openshift/odo/pkg/util"
+	"github.com/redhat-developer/odo/pkg/util"
 )
 
 // CreateNewContext create new empty temporary directory
@@ -22,7 +22,7 @@ func CreateNewContext() string {
 	return directory
 }
 
-// DeleteDir deletes the specified path; due to Windows behaviour (for example https://github.com/openshift/odo/issues/3371)
+// DeleteDir deletes the specified path; due to Windows behaviour (for example https://github.com/redhat-developer/odo/issues/3371)
 // where Windows temporarily holds a lock on files and folders, we keep trying to delete until the operation passes (or it expires)
 func DeleteDir(dir string) {
 	attempts := 0
@@ -56,11 +56,11 @@ func RunWithExponentialBackoff(fxn func() error, maxDelayInSeconds int, expireDu
 	expireTime := time.Now().Add(expireDuration)
 	delayInSeconds := 1
 
-	err := error(nil)
+	var err error
 
 	for {
 
-		err := fxn()
+		err = fxn()
 
 		if err == nil || time.Now().After(expireTime) {
 			break
@@ -155,6 +155,12 @@ func CopyManifestFile(fileName, targetDst string) {
 	err = util.CopyFile(src, targetDst, info)
 	Expect(err).NotTo(HaveOccurred())
 
+}
+
+func GetExamplePath(args ...string) string {
+	_, filename, _, _ := runtime.Caller(0)
+	path := append([]string{filepath.Dir(filename), "..", "examples"}, args...)
+	return filepath.Join(path...)
 }
 
 // CopyExampleDevFile copies an example devfile from tests/examples/source/devfiles/<componentName>/devfile.yaml

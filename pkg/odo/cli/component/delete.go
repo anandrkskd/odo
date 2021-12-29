@@ -5,22 +5,22 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/openshift/odo/pkg/util"
-
 	"github.com/spf13/cobra"
-	"k8s.io/klog"
 
-	"github.com/openshift/odo/pkg/config"
-	"github.com/openshift/odo/pkg/devfile"
-	"github.com/openshift/odo/pkg/devfile/adapters/common"
-	"github.com/openshift/odo/pkg/log"
-	appCmd "github.com/openshift/odo/pkg/odo/cli/application"
-	projectCmd "github.com/openshift/odo/pkg/odo/cli/project"
-	"github.com/openshift/odo/pkg/odo/cli/ui"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	odoutil "github.com/openshift/odo/pkg/odo/util"
-	"github.com/openshift/odo/pkg/odo/util/completion"
-	"github.com/openshift/odo/pkg/service"
+	"github.com/redhat-developer/odo/pkg/devfile"
+	"github.com/redhat-developer/odo/pkg/devfile/adapters/common"
+	"github.com/redhat-developer/odo/pkg/devfile/consts"
+	"github.com/redhat-developer/odo/pkg/log"
+	appCmd "github.com/redhat-developer/odo/pkg/odo/cli/application"
+	projectCmd "github.com/redhat-developer/odo/pkg/odo/cli/project"
+	"github.com/redhat-developer/odo/pkg/odo/cli/ui"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/odo/util/completion"
+	"github.com/redhat-developer/odo/pkg/util"
+
+	"k8s.io/klog"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 )
 
@@ -48,90 +48,74 @@ var deleteExample = ktemplates.Examples(`
 
 // DeleteOptions is a container to attach complete, validate and run pattern
 type DeleteOptions struct {
-	componentForceDeleteFlag bool
-	componentDeleteAllFlag   bool
-	componentDeleteWaitFlag  bool
-	componentContext         string
-	isCmpExists              bool
+	// Component Context
 	*ComponentOptions
 
-	// devfile path
-	devfilePath string
-	namespace   string
-	show        bool
+	// Flags
+	contextFlag string
+	forceFlag   bool
+	allFlag     bool
+	waitFlag    bool
+	showLogFlag bool
+	deployFlag  bool
 }
 
 // NewDeleteOptions returns new instance of DeleteOptions
 func NewDeleteOptions() *DeleteOptions {
 	return &DeleteOptions{
-		componentForceDeleteFlag: false,
-		componentDeleteAllFlag:   false,
-		componentDeleteWaitFlag:  false,
-		componentContext:         "",
-		isCmpExists:              false,
-		ComponentOptions:         &ComponentOptions{},
-		devfilePath:              "",
-		namespace:                "",
-		show:                     false,
+		ComponentOptions: &ComponentOptions{},
 	}
 }
 
 // Complete completes log args
-func (do *DeleteOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	if do.componentContext == "" {
-		dir, err := os.Getwd()
-		if err != nil {
-			return err
-		}
-
-		do.componentContext = dir
-	}
-
-	do.devfilePath = filepath.Join(do.componentContext, DevfilePath)
-
-	do.Context, err = genericclioptions.NewDevfileContext(cmd)
-	if err != nil {
-		return err
-	}
-	// The namespace was retrieved from the --project flag (or from the kube client if not set) and stored in kclient when initializing the context
-	do.namespace = do.KClient.GetCurrentNamespace()
-
-	return nil
+func (do *DeleteOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	do.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline).NeedDevfile(do.contextFlag))
+	return err
 }
 
 // Validate validates the list parameters
-func (do *DeleteOptions) Validate() (err error) {
-	return
-
+func (do *DeleteOptions) Validate() error {
+	return nil
 }
 
 // Run has the logic to perform the required actions as part of command
-func (do *DeleteOptions) Run(cmd *cobra.Command) (err error) {
+func (do *DeleteOptions) Run() (err error) {
 	klog.V(4).Infof("component delete called")
 	klog.V(4).Infof("args: %#v", do)
-	return do.DevFileRun()
-}
 
-// DevFileRun has the logic to perform the required actions as part of command for devfiles
-func (do *DeleteOptions) DevFileRun() (err error) {
-	// devfile delete
-	if do.componentForceDeleteFlag || ui.Proceed(fmt.Sprintf("Are you sure you want to delete the devfile component: %s?", do.EnvSpecificInfo.GetName())) {
-		err = do.DevfileComponentDelete()
-		if err != nil {
-			log.Errorf("error occurred while deleting component, cause: %v", err)
+	// odo delete --deploy || odo delete --all
+	if do.deployFlag || do.allFlag {
+		if do.forceFlag || ui.Proceed("Are you sure you want to undeploy?") {
+			err = do.DevfileUnDeploy()
+			if err != nil {
+				log.Errorf("error occurred while undeploying, cause: %v", err)
+			}
+		} else {
+			log.Error("Aborting the un-deployment")
 		}
-	} else {
-		log.Error("Aborting deletion of component")
 	}
 
-	if do.componentDeleteAllFlag {
+	// odo delete || odo delete --all
+	if !do.deployFlag || do.allFlag {
+		if do.forceFlag || ui.Proceed(fmt.Sprintf("Are you sure you want to delete the devfile component: %s?", do.EnvSpecificInfo.GetName())) {
+			err = do.DevfileComponentDelete()
+			if err != nil {
+				log.Errorf("error occurred while deleting component, cause: %v", err)
+			}
+		} else {
+			log.Error("Aborting deletion of component")
+		}
+	}
+
+	// Delete the configuration files
+	if do.allFlag {
 		log.Info("\nDeleting local config")
 		// Prompt and delete env folder
-		if do.componentForceDeleteFlag || ui.Proceed("Are you sure you want to delete env folder?") {
+		if do.forceFlag || ui.Proceed("Are you sure you want to delete env folder?") {
 			if !do.EnvSpecificInfo.Exists() {
 				return fmt.Errorf("env folder doesn't exist for the component")
 			}
-			if err = util.DeleteIndexFile(filepath.Dir(do.devfilePath)); err != nil {
+			if err = util.DeleteIndexFile(filepath.Dir(do.GetDevfilePath())); err != nil {
 				return err
 			}
 
@@ -143,50 +127,45 @@ func (do *DeleteOptions) DevFileRun() (err error) {
 			if err != nil {
 				return err
 			}
-
-			cfg, err := config.NewLocalConfigInfo(do.componentContext)
+			err = util.DeletePath(filepath.Join(do.contextFlag, util.DotOdoDirectory))
 			if err != nil {
 				return err
 			}
-			if err = cfg.DeleteConfigDirIfEmpty(); err != nil {
-				return err
-			}
-
 			log.Successf("Successfully deleted env file")
 		} else {
 			log.Error("Aborting deletion of env folder")
 		}
 
-		if do.componentForceDeleteFlag {
-			if !util.CheckPathExists(do.devfilePath) {
+		if do.forceFlag {
+			if !util.CheckPathExists(do.GetDevfilePath()) {
 				return fmt.Errorf("devfile.yaml does not exist in the current directory")
 			}
 			if !do.EnvSpecificInfo.IsUserCreatedDevfile() {
 
 				// first remove the uri based files mentioned in the devfile
-				devfileObj, err := devfile.ParseFromFile(do.devfilePath)
+				devfileObj, err := devfile.ParseAndValidateFromFile(do.GetDevfilePath())
 				if err != nil {
 					return err
 				}
 
-				err = common.RemoveDevfileURIContents(devfileObj, do.componentContext)
+				err = common.RemoveDevfileURIContents(devfileObj, do.contextFlag)
 				if err != nil {
 					return err
 				}
 
-				empty, err := util.IsEmpty(filepath.Join(do.componentContext, service.UriFolder))
+				empty, err := util.IsEmpty(filepath.Join(do.contextFlag, consts.UriFolder))
 				if err != nil && !os.IsNotExist(err) {
 					return err
 				}
 
 				if !os.IsNotExist(err) && empty {
-					err = os.RemoveAll(filepath.Join(do.componentContext, service.UriFolder))
+					err = os.RemoveAll(filepath.Join(do.contextFlag, consts.UriFolder))
 					if err != nil {
 						return err
 					}
 				}
 
-				err = util.DeletePath(do.devfilePath)
+				err = util.DeletePath(do.GetDevfilePath())
 				if err != nil {
 					return err
 				}
@@ -198,11 +177,34 @@ func (do *DeleteOptions) DevFileRun() (err error) {
 			}
 
 		} else if ui.Proceed("Are you sure you want to delete devfile.yaml?") {
-			if !util.CheckPathExists(do.devfilePath) {
+			if !util.CheckPathExists(do.GetDevfilePath()) {
 				return fmt.Errorf("devfile.yaml does not exist in the current directory")
 			}
 
-			err = util.DeletePath(do.devfilePath)
+			// first remove the uri based files mentioned in the devfile
+			devfileObj, err := devfile.ParseAndValidateFromFile(do.GetDevfilePath())
+			if err != nil {
+				return err
+			}
+
+			err = common.RemoveDevfileURIContents(devfileObj, do.contextFlag)
+			if err != nil {
+				return err
+			}
+
+			empty, err := util.IsEmpty(filepath.Join(do.contextFlag, consts.UriFolder))
+			if err != nil && !os.IsNotExist(err) {
+				return err
+			}
+
+			if !os.IsNotExist(err) && empty {
+				err = os.RemoveAll(filepath.Join(do.contextFlag, consts.UriFolder))
+				if err != nil {
+					return err
+				}
+			}
+
+			err = util.DeletePath(do.GetDevfilePath())
 			if err != nil {
 				return err
 			}
@@ -212,7 +214,6 @@ func (do *DeleteOptions) DevFileRun() (err error) {
 			log.Error("Aborting deletion of devfile.yaml file")
 		}
 	}
-
 	return nil
 }
 
@@ -233,16 +234,17 @@ func NewCmdDelete(name, fullName string) *cobra.Command {
 		},
 	}
 
-	componentDeleteCmd.Flags().BoolVarP(&do.componentForceDeleteFlag, "force", "f", false, "Delete component without prompting")
-	componentDeleteCmd.Flags().BoolVarP(&do.componentDeleteAllFlag, "all", "a", false, "Delete component and local config")
-	componentDeleteCmd.Flags().BoolVarP(&do.componentDeleteWaitFlag, "wait", "w", false, "Wait for complete deletion of component and its dependent")
+	componentDeleteCmd.Flags().BoolVarP(&do.forceFlag, "force", "f", false, "Delete component without prompting")
+	componentDeleteCmd.Flags().BoolVarP(&do.allFlag, "all", "a", false, "Delete component and local config")
+	componentDeleteCmd.Flags().BoolVarP(&do.waitFlag, "wait", "w", false, "Wait for complete deletion of component and its dependent")
+	componentDeleteCmd.Flags().BoolVarP(&do.deployFlag, "deploy", "d", false, "Undeploy the Devfile Kubernetes Component deployed via `odo deploy`")
 
-	componentDeleteCmd.Flags().BoolVar(&do.show, "show-log", false, "If enabled, logs will be shown when deleted")
+	componentDeleteCmd.Flags().BoolVar(&do.showLogFlag, "show-log", false, "If enabled, logs will be shown when deleted")
 
 	componentDeleteCmd.SetUsageTemplate(odoutil.CmdUsageTemplate)
 	completion.RegisterCommandHandler(componentDeleteCmd, completion.ComponentNameCompletionHandler)
 	//Adding `--context` flag
-	genericclioptions.AddContextFlag(componentDeleteCmd, &do.componentContext)
+	odoutil.AddContextFlag(componentDeleteCmd, &do.contextFlag)
 
 	//Adding `--project` flag
 	projectCmd.AddProjectFlag(componentDeleteCmd)

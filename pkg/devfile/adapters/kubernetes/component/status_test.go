@@ -1,21 +1,21 @@
 package component
 
 import (
-	"github.com/openshift/odo/pkg/util"
 	"testing"
+
+	"github.com/redhat-developer/odo/pkg/util"
 
 	"github.com/devfile/library/pkg/devfile/parser/data"
 
-	"github.com/openshift/odo/pkg/envinfo"
+	"github.com/redhat-developer/odo/pkg/envinfo"
 
 	devfilev1 "github.com/devfile/api/v2/pkg/apis/workspaces/v1alpha2"
 	devfileParser "github.com/devfile/library/pkg/devfile/parser"
 	"github.com/devfile/library/pkg/testingutil"
-	applabels "github.com/openshift/odo/pkg/application/labels"
-	componentlabels "github.com/openshift/odo/pkg/component/labels"
-	adaptersCommon "github.com/openshift/odo/pkg/devfile/adapters/common"
-	"github.com/openshift/odo/pkg/kclient"
-	"github.com/openshift/odo/pkg/occlient"
+	applabels "github.com/redhat-developer/odo/pkg/application/labels"
+	componentlabels "github.com/redhat-developer/odo/pkg/component/labels"
+	adaptersCommon "github.com/redhat-developer/odo/pkg/devfile/adapters/common"
+	"github.com/redhat-developer/odo/pkg/kclient"
 
 	v1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -205,7 +205,7 @@ func TestGetDeploymentStatus(t *testing.T) {
 				Devfile:       devObj,
 			}
 
-			fkclient, fkclientset := occlient.FakeNew()
+			fkclient, fkclientset := kclient.FakeNew()
 
 			// Return test case's deployment, when requested
 			fkclientset.Kubernetes.PrependReactor("get", "*", func(action ktesting.Action) (bool, runtime.Object, error) {
@@ -249,8 +249,8 @@ func TestGetDeploymentStatus(t *testing.T) {
 				AppName: testAppName,
 			})
 
-			componentAdapter := New(adapterCtx, *fkclient)
-			fkclient.Namespace = componentAdapter.Client.Namespace
+			componentAdapter := New(adapterCtx, fkclient)
+			fkclient.Namespace = componentAdapter.Client.GetCurrentNamespace()
 			err := componentAdapter.createOrUpdateComponent(tt.running, tt.envInfo)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)

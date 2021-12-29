@@ -3,11 +3,12 @@ package telemetry
 import (
 	"encoding/json"
 
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
 
-	"github.com/openshift/odo/pkg/preference"
-	"github.com/openshift/odo/pkg/segment"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/preference"
+	"github.com/redhat-developer/odo/pkg/segment"
 	"github.com/spf13/cobra"
 	"k8s.io/klog"
 )
@@ -22,7 +23,7 @@ func NewTelemetryOptions() *TelemetryOptions {
 	return &TelemetryOptions{}
 }
 
-func (o *TelemetryOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
+func (o *TelemetryOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
 	err = json.Unmarshal([]byte(args[0]), &o.telemetryData)
 	return err
 }
@@ -31,7 +32,7 @@ func (o *TelemetryOptions) Validate() (err error) {
 	return err
 }
 
-func (o *TelemetryOptions) Run(cmd *cobra.Command) (err error) {
+func (o *TelemetryOptions) Run() (err error) {
 	cfg, err := preference.New()
 	if err != nil {
 		return errors.Wrapf(err, "unable to upload telemetry data")

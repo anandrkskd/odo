@@ -3,8 +3,8 @@ package storage
 import (
 	"testing"
 
-	"github.com/openshift/odo/pkg/localConfigProvider"
-	"github.com/openshift/odo/pkg/storage"
+	"github.com/redhat-developer/odo/pkg/localConfigProvider"
+	"github.com/redhat-developer/odo/pkg/storage"
 )
 
 func Test_isContainerDisplay(t *testing.T) {
@@ -28,8 +28,8 @@ func Test_isContainerDisplay(t *testing.T) {
 			args: args{
 				storageList: storage.StorageList{
 					Items: []storage.Storage{
-						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data"), storage.StateTypePushed, "container-0"),
-						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data"), storage.StateTypePushed, "container-1"),
+						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data", nil), storage.StateTypePushed, "container-0"),
+						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data", nil), storage.StateTypePushed, "container-1"),
 					},
 				},
 				obj: []localConfigProvider.LocalContainer{
@@ -48,8 +48,8 @@ func Test_isContainerDisplay(t *testing.T) {
 			args: args{
 				storageList: storage.StorageList{
 					Items: []storage.Storage{
-						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data"), storage.StateTypePushed, "container-0"),
-						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/path"), storage.StateTypePushed, "container-1"),
+						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data", nil), storage.StateTypePushed, "container-0"),
+						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/path", nil), storage.StateTypePushed, "container-1"),
 					},
 				},
 				obj: []localConfigProvider.LocalContainer{
@@ -68,8 +68,8 @@ func Test_isContainerDisplay(t *testing.T) {
 			args: args{
 				storageList: storage.StorageList{
 					Items: []storage.Storage{
-						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data"), storage.StateTypePushed, "container-0"),
-						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data"), storage.StateTypeNotPushed, "container-1"),
+						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data", nil), storage.StateTypePushed, "container-0"),
+						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data", nil), storage.StateTypeNotPushed, "container-1"),
 					},
 				},
 				obj: []localConfigProvider.LocalContainer{
@@ -88,7 +88,7 @@ func Test_isContainerDisplay(t *testing.T) {
 			args: args{
 				storageList: storage.StorageList{
 					Items: []storage.Storage{
-						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data"), storage.StateTypePushed, "container-0"),
+						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data", nil), storage.StateTypePushed, "container-0"),
 					},
 				},
 				obj: []localConfigProvider.LocalContainer{
@@ -107,8 +107,8 @@ func Test_isContainerDisplay(t *testing.T) {
 			args: args{
 				storageList: storage.StorageList{
 					Items: []storage.Storage{
-						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data"), storage.StateTypePushed, "container-0"),
-						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data"), storage.StateTypePushed, "container-1"),
+						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data", nil), storage.StateTypePushed, "container-0"),
+						generateStorage(storage.NewStorage("pvc-1", "1Gi", "/data", nil), storage.StateTypePushed, "container-1"),
 					},
 				},
 				obj: []localConfigProvider.LocalContainer{

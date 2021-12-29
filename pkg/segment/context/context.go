@@ -5,17 +5,19 @@ import (
 	"os"
 	"sync"
 
-	"github.com/openshift/odo/pkg/util"
+	"github.com/redhat-developer/odo/pkg/kclient"
+	"github.com/redhat-developer/odo/pkg/util"
 
 	"github.com/pkg/errors"
 	"k8s.io/klog"
-
-	"github.com/openshift/odo/pkg/occlient"
 )
 
 const ComponentType = "componentType"
 const ClusterType = "clusterType"
 const TelemetryStatus = "isTelemetryEnabled"
+const DevfileName = "devfileName"
+const Language = "language"
+const ProjectType = "projectType"
 
 const NOTFOUND = "not-found"
 
@@ -49,7 +51,7 @@ func SetComponentType(ctx context.Context, value string) {
 }
 
 // SetClusterType sets clusterType property for telemetry data when a component is pushed or a project is created/set
-func SetClusterType(ctx context.Context, client *occlient.Client) {
+func SetClusterType(ctx context.Context, client kclient.ClientInterface) {
 	var value string
 	if client == nil {
 		value = NOTFOUND
@@ -62,7 +64,7 @@ func SetClusterType(ctx context.Context, client *occlient.Client) {
 			value = NOTFOUND
 		} else {
 			if isOC {
-				isOC4, err := client.GetKubeClient().IsCSVSupported()
+				isOC4, err := client.IsCSVSupported()
 				// TODO: Add a unit test for this case
 				if err != nil {
 					value = "openshift"
@@ -88,6 +90,18 @@ func SetTelemetryStatus(ctx context.Context, isEnabled bool) {
 
 func SetSignal(ctx context.Context, signal os.Signal) {
 	setContextProperty(ctx, "receivedSignal", signal.String())
+}
+
+func SetDevfileName(ctx context.Context, devfileName string) {
+	setContextProperty(ctx, DevfileName, devfileName)
+}
+
+func SetLanguage(ctx context.Context, language string) {
+	setContextProperty(ctx, Language, language)
+}
+
+func SetProjectType(ctx context.Context, projectType string) {
+	setContextProperty(ctx, ProjectType, projectType)
 }
 
 // GetTelemetryStatus gets the telemetry status that is set before a command is run

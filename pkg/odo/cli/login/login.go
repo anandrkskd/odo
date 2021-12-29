@@ -3,9 +3,10 @@ package login
 import (
 	"fmt"
 
-	"github.com/openshift/odo/pkg/auth"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	odoutil "github.com/openshift/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/auth"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -15,12 +16,15 @@ const RecommendedCommandName = "login"
 
 // LoginOptions encapsulates the options for the odo command
 type LoginOptions struct {
-	userName string
-	password string
-	token    string
-	caAuth   string
-	skipTLS  bool
-	server   string
+	// Parameters
+	server string
+
+	// Flags
+	userNameFlag string
+	passwordFlag string
+	tokenFlag    string
+	caAuthFlag   string
+	skipTlsFlag  bool
 }
 
 var loginExample = templates.Examples(`
@@ -43,7 +47,7 @@ func NewLoginOptions() *LoginOptions {
 }
 
 // Complete completes LoginOptions after they've been created
-func (o *LoginOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
+func (o *LoginOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
 	if len(args) == 1 {
 		o.server = args[0]
 	}
@@ -56,8 +60,8 @@ func (o *LoginOptions) Validate() (err error) {
 }
 
 // Run contains the logic for the odo command
-func (o *LoginOptions) Run(cmd *cobra.Command) (err error) {
-	return auth.Login(o.server, o.userName, o.password, o.token, o.caAuth, o.skipTLS)
+func (o *LoginOptions) Run() (err error) {
+	return auth.Login(o.server, o.userNameFlag, o.passwordFlag, o.tokenFlag, o.caAuthFlag, o.skipTlsFlag)
 }
 
 // NewCmdLogin implements the odo command
@@ -77,10 +81,10 @@ func NewCmdLogin(name, fullName string) *cobra.Command {
 	// Add a defined annotation in order to appear in the help menu
 	loginCmd.Annotations = map[string]string{"command": "utility"}
 	loginCmd.SetUsageTemplate(odoutil.CmdUsageTemplate)
-	loginCmd.Flags().StringVarP(&o.userName, "username", "u", "", "username, will prompt if not provided")
-	loginCmd.Flags().StringVarP(&o.password, "password", "p", "", "password, will prompt if not provided")
-	loginCmd.Flags().StringVarP(&o.token, "token", "t", "", "token, will prompt if not provided")
-	loginCmd.Flags().BoolVar(&o.skipTLS, "insecure-skip-tls-verify", false, "If true, the server's certificate will not be checked for validity. This will make your HTTPS connections insecure")
-	loginCmd.Flags().StringVar(&o.caAuth, "certificate-authority", "", "Path to a cert file for the certificate authority")
+	loginCmd.Flags().StringVarP(&o.userNameFlag, "username", "u", "", "username, will prompt if not provided")
+	loginCmd.Flags().StringVarP(&o.passwordFlag, "password", "p", "", "password, will prompt if not provided")
+	loginCmd.Flags().StringVarP(&o.tokenFlag, "token", "t", "", "token, will prompt if not provided")
+	loginCmd.Flags().BoolVar(&o.skipTlsFlag, "insecure-skip-tls-verify", false, "If true, the server's certificate will not be checked for validity. This will make your HTTPS connections insecure")
+	loginCmd.Flags().StringVar(&o.caAuthFlag, "certificate-authority", "", "Path to a cert file for the certificate authority")
 	return loginCmd
 }

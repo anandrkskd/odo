@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/openshift/odo/pkg/util"
-	"github.com/openshift/odo/tests/helper"
-	"github.com/openshift/odo/tests/integration/devfile/utils"
+	"github.com/redhat-developer/odo/pkg/util"
+	"github.com/redhat-developer/odo/tests/helper"
+	"github.com/redhat-developer/odo/tests/integration/devfile/utils"
 
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
@@ -35,7 +35,7 @@ var _ = Describe("odo devfile push command tests", func() {
 	When("creating a nodejs component", func() {
 		output := ""
 		BeforeEach(func() {
-			helper.Cmd("odo", "create", "nodejs", "--project", commonVar.Project, cmpName).ShouldPass()
+			helper.Cmd("odo", "create", "--project", commonVar.Project, cmpName, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile-registry.yaml")).ShouldPass()
 			helper.CopyExample(filepath.Join("source", "devfiles", "nodejs", "project"), commonVar.Context)
 		})
 		When("setting git config and running odo push", func() {
@@ -112,8 +112,8 @@ var _ = Describe("odo devfile push command tests", func() {
 			})
 
 			AfterEach(func() {
-				helper.DeleteDir(newContext)
 				helper.Chdir(commonVar.Context)
+				helper.DeleteDir(newContext)
 			})
 
 			It("should push correct component based on --context flag", func() {
@@ -293,7 +293,7 @@ var _ = Describe("odo devfile push command tests", func() {
 			})
 			It("should sync to the correct dir in container", func() {
 				podName := commonVar.CliRunner.GetRunningPodNameByComponent(cmpName, commonVar.Project)
-				output := commonVar.CliRunner.ExecListDir(podName, commonVar.Project, "/apps/nodeshift")
+				output = commonVar.CliRunner.ExecListDir(podName, commonVar.Project, "/apps/nodeshift")
 				helper.MatchAllInOutput(output, []string{"package.json"})
 
 				// Verify the sync env variables are correct
@@ -311,7 +311,7 @@ var _ = Describe("odo devfile push command tests", func() {
 				podName := commonVar.CliRunner.GetRunningPodNameByComponent(cmpName, commonVar.Project)
 				// for devfile-with-multiple-projects.yaml source mapping is not set so $PROJECTS_ROOT is /projects
 				// multiple projects, so source code would sync to the first project /projects/webapp
-				output := commonVar.CliRunner.ExecListDir(podName, commonVar.Project, "/projects/webapp")
+				output = commonVar.CliRunner.ExecListDir(podName, commonVar.Project, "/projects/webapp")
 				helper.MatchAllInOutput(output, []string{"package.json"})
 
 				// Verify the sync env variables are correct
@@ -327,7 +327,7 @@ var _ = Describe("odo devfile push command tests", func() {
 			It("should sync to the correct dir in container", func() {
 
 				podName := commonVar.CliRunner.GetRunningPodNameByComponent(cmpName, commonVar.Project)
-				output := commonVar.CliRunner.ExecListDir(podName, commonVar.Project, "/projects")
+				output = commonVar.CliRunner.ExecListDir(podName, commonVar.Project, "/projects")
 				helper.MatchAllInOutput(output, []string{"package.json"})
 
 				// Verify the sync env variables are correct
@@ -592,9 +592,9 @@ var _ = Describe("odo devfile push command tests", func() {
 
 				helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "nodejs", "devfile-with-preStart.yaml"), filepath.Join(commonVar.Context, "devfile.yaml"))
 
-				output := helper.Cmd("odo", "push", "--project", commonVar.Project).ShouldFail().Err()
+				output = helper.Cmd("odo", "push", "--project", commonVar.Project).ShouldFail().Err()
 				// This is expected to fail for now.
-				// see https://github.com/openshift/odo/issues/4187 for more info
+				// see https://github.com/redhat-developer/odo/issues/4187 for more info
 				helper.MatchAllInOutput(output, []string{"myprestart should either map to an apply command or a composite command with apply commands\n"})
 
 				/*
@@ -652,7 +652,7 @@ var _ = Describe("odo devfile push command tests", func() {
 
 				helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "nodejs", "devfile-with-valid-events.yaml"), filepath.Join(commonVar.Context, "devfile.yaml"))
 
-				output := helper.Cmd("odo", "push", "--project", commonVar.Project).ShouldPass().Out()
+				output = helper.Cmd("odo", "push", "--project", commonVar.Project).ShouldPass().Out()
 				helper.MatchAllInOutput(output, []string{"Executing mypoststart command \"echo I am a PostStart\"", "Executing secondpoststart command \"echo I am also a PostStart\""})
 
 				// Need to force so build and run get triggered again with the component already created.
@@ -799,9 +799,8 @@ var _ = Describe("odo devfile push command tests", func() {
 		var output string
 
 		BeforeEach(func() {
-			helper.Cmd("odo", "create", "java-springboot", "--project", commonVar.Project, cmpName).ShouldPass()
+			helper.Cmd("odo", "create", "--project", commonVar.Project, cmpName, "--devfile", helper.GetExamplePath("source", "devfiles", "springboot", "devfile.yaml")).ShouldPass()
 			helper.CopyExample(filepath.Join("source", "devfiles", "springboot", "project"), commonVar.Context)
-			helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "springboot", "devfile.yaml"), filepath.Join(commonVar.Context, "devfile.yaml"))
 			output = helper.Cmd("odo", "push", "--project", commonVar.Project).ShouldPass().Out()
 		})
 		It("should execute default build and run commands correctly", func() {
@@ -834,12 +833,12 @@ var _ = Describe("odo devfile push command tests", func() {
 	})
 
 	Context("devfile is modified", func() {
-		// Tests https://github.com/openshift/odo/issues/3838
+		// Tests https://github.com/redhat-developer/odo/issues/3838
 		ensureFilesSyncedTest := func(namespace string, shouldForcePush bool) {
 			output := ""
 			When("java-springboot application is created and pushed", func() {
 				BeforeEach(func() {
-					helper.Cmd("odo", "create", "java-springboot", "--project", commonVar.Project, cmpName).ShouldPass()
+					helper.Cmd("odo", "create", "--project", commonVar.Project, cmpName, "--devfile", helper.GetExamplePath("source", "devfiles", "springboot", "devfile-registry.yaml")).ShouldPass()
 					helper.CopyExample(filepath.Join("source", "devfiles", "springboot", "project"), commonVar.Context)
 
 					fmt.Fprintf(GinkgoWriter, "Testing with force push %v", shouldForcePush)
@@ -926,14 +925,64 @@ var _ = Describe("odo devfile push command tests", func() {
 		Context("odo push (without -f) is executed", func() {
 			ensureFilesSyncedTest(commonVar.Project, false)
 		})
+
+		When("node-js application is created and pushed with devfile schema 2.2.0", func() {
+
+			var output string
+			BeforeEach(func() {
+				helper.Cmd("odo", "create", "--project", commonVar.Project, cmpName, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile-with-MR-CL-CR.yaml")).ShouldPass()
+				helper.CopyExample(filepath.Join("source", "devfiles", "nodejs", "project"), commonVar.Context)
+				output = helper.Cmd("odo", "push", "--project", commonVar.Project).ShouldPass().Out()
+			})
+
+			ensureResource := func(output, cpulimit, cpurequest, memoryrequest string) {
+				By("check for cpuLimit", func() {
+					podName := commonVar.CliRunner.GetRunningPodNameByComponent(cmpName, commonVar.Project)
+					bufferOutput := commonVar.CliRunner.Run("get", "pods", podName, "-o", "jsonpath='{.spec.containers[0].resources.limits.cpu}'").Out.Contents()
+					output = string(bufferOutput)
+					Expect(output).To(ContainSubstring(cpulimit))
+				})
+
+				By("check for cpuRequests", func() {
+					podName := commonVar.CliRunner.GetRunningPodNameByComponent(cmpName, commonVar.Project)
+					bufferOutput := commonVar.CliRunner.Run("get", "pods", podName, "-o", "jsonpath='{.spec.containers[0].resources.requests.cpu}'").Out.Contents()
+					output = string(bufferOutput)
+					Expect(output).To(ContainSubstring(cpurequest))
+				})
+
+				By("check for memoryRequests", func() {
+					podName := commonVar.CliRunner.GetRunningPodNameByComponent(cmpName, commonVar.Project)
+					bufferOutput := commonVar.CliRunner.Run("get", "pods", podName, "-o", "jsonpath='{.spec.containers[0].resources.requests.memory}'").Out.Contents()
+					output = string(bufferOutput)
+					Expect(output).To(ContainSubstring(memoryrequest))
+				})
+			}
+
+			It("should check cpuLimit,cpuRequests,memoryRequests", func() {
+				ensureResource(output, "1", "200m", "512Mi")
+			})
+
+			When("Update the devfile.yaml, do odo push", func() {
+
+				BeforeEach(func() {
+					helper.ReplaceString("devfile.yaml", "cpuLimit: \"1\"", "cpuLimit: 700m")
+					helper.ReplaceString("devfile.yaml", "cpuRequest: 200m", "cpuRequest: 250m")
+					helper.ReplaceString("devfile.yaml", "memoryRequest: 512Mi", "memoryRequest: 550Mi")
+					output = helper.Cmd("odo", "push", "--project", commonVar.Project).ShouldPass().Out()
+				})
+
+				It("should check cpuLimit,cpuRequests,memoryRequests", func() {
+					ensureResource(output, "700m", "250m", "550Mi")
+				})
+			})
+		})
 	})
 
 	When("creating nodejs component, doing odo push and run command has dev.odo.push.path attribute", func() {
 		BeforeEach(func() {
-			helper.Cmd("odo", "create", "nodejs", cmpName, "--context", commonVar.Context, "--project", commonVar.Project).ShouldPass()
+			helper.Cmd("odo", "create", cmpName, "--context", commonVar.Context, "--project", commonVar.Project, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile-with-remote-attributes.yaml")).ShouldPass()
 
 			helper.CopyExample(filepath.Join("source", "devfiles", "nodejs", "project"), commonVar.Context)
-			helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "nodejs", "devfile-with-remote-attributes.yaml"), filepath.Join(commonVar.Context, "devfile.yaml"))
 
 			// create a folder and file which shouldn't be pushed
 			helper.MakeDir(filepath.Join(commonVar.Context, "views"))
@@ -967,10 +1016,9 @@ var _ = Describe("odo devfile push command tests", func() {
 			It("should throw an error", func() {
 				componentName := helper.RandString(6)
 				helper.CopyExample(filepath.Join("source", "nodejs"), commonVar.Context)
-				helper.Cmd("odo", "create", "nodejs", "--project", "default", componentName).ShouldPass()
+				helper.Cmd("odo", "create", "--project", "default", componentName, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile.yaml")).ShouldPass()
 
 				helper.CopyExample(filepath.Join("source", "devfiles", "nodejs", "project"), commonVar.Context)
-				helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "nodejs", "devfile.yaml"), filepath.Join(commonVar.Context, "devfile.yaml"))
 
 				stdout := helper.Cmd("odo", "push").ShouldFail().Err()
 				helper.MatchAllInOutput(stdout, []string{"odo may not work as expected in the default project, please run the odo component in a non-default project"})
@@ -989,13 +1037,13 @@ var _ = Describe("odo devfile push command tests", func() {
 			It("should push successfully", func() {
 				componentName := helper.RandString(6)
 				helper.CopyExample(filepath.Join("source", "nodejs"), commonVar.Context)
-				helper.Cmd("odo", "create", "nodejs", "--project", "default", componentName).ShouldPass()
+				helper.Cmd("odo", "create", "--project", "default", componentName, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile.yaml")).ShouldPass()
 
 				helper.CopyExample(filepath.Join("source", "devfiles", "nodejs", "project"), commonVar.Context)
-				helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "nodejs", "devfile.yaml"), filepath.Join(commonVar.Context, "devfile.yaml"))
 
 				stdout := helper.Cmd("odo", "push").ShouldPass().Out()
 				helper.DontMatchAllInOutput(stdout, []string{"odo may not work as expected in the default project"})
+				helper.Cmd("odo", "delete", "-f").ShouldPass()
 			})
 		})
 	})

@@ -6,10 +6,11 @@ import (
 	"os"
 	"text/tabwriter"
 
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/project"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/project"
 	"github.com/spf13/cobra"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 )
@@ -27,6 +28,7 @@ var (
 
 // ProjectListOptions encapsulates the options for the odo project list command
 type ProjectListOptions struct {
+	// Context
 	*genericclioptions.Context
 }
 
@@ -36,19 +38,19 @@ func NewProjectListOptions() *ProjectListOptions {
 }
 
 // Complete completes ProjectListOptions after they've been created
-func (plo *ProjectListOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	plo.Context, err = genericclioptions.NewContext(cmd)
-	return
+func (plo *ProjectListOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	plo.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline))
+	return err
 }
 
 // Validate validates the ProjectListOptions based on completed values
 func (plo *ProjectListOptions) Validate() (err error) {
-	return
+	return nil
 }
 
 // Run contains the logic for the odo project list command
-func (plo *ProjectListOptions) Run(cmd *cobra.Command) error {
-	projects, err := project.List(plo.Context)
+func (plo *ProjectListOptions) Run() error {
+	projects, err := project.List(plo.Context.KClient)
 	if err != nil {
 		return err
 	}

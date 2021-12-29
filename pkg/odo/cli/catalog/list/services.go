@@ -6,12 +6,13 @@ import (
 
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/openshift/odo/pkg/catalog"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/odo/cli/catalog/util"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
 	olm "github.com/operator-framework/api/pkg/operators/v1alpha1"
+	"github.com/redhat-developer/odo/pkg/catalog"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/odo/cli/catalog/util"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
 	"github.com/spf13/cobra"
 )
 
@@ -22,10 +23,11 @@ var servicesExample = `  # Get the supported services
 
 // ServiceOptions encapsulates the options for the odo catalog list services command
 type ServiceOptions struct {
+	// Context
+	*genericclioptions.Context
+
 	// list of clusterserviceversions (installed by Operators)
 	csvs *olm.ClusterServiceVersionList
-	// generic context options common to all commands
-	*genericclioptions.Context
 }
 
 // NewServiceOptions creates a new ListServicesOptions instance
@@ -34,42 +36,39 @@ func NewServiceOptions() *ServiceOptions {
 }
 
 // Complete completes ListServicesOptions after they've been created
-func (o *ServiceOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	o.Context, err = genericclioptions.NewContext(cmd)
+func (o *ServiceOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	o.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline))
 	if err != nil {
 		return err
 	}
+
 	o.csvs, err = catalog.ListOperatorServices(o.KClient)
-	if err != nil {
-		if strings.Contains(err.Error(), "could not find specified operator") {
-			err = nil
-		} else {
-			return err
-		}
+	if err != nil && !strings.Contains(err.Error(), "could not find specified operator") {
+		return err
 	}
-	return
+	return nil
 }
 
 // Validate validates the ListServicesOptions based on completed values
-func (o *ServiceOptions) Validate() (err error) {
-	return
+func (o *ServiceOptions) Validate() error {
+	return nil
 }
 
 // Run contains the logic for the command associated with ListServicesOptions
-func (o *ServiceOptions) Run(cmd *cobra.Command) (err error) {
+func (o *ServiceOptions) Run() error {
 	if log.IsJSON() {
 		machineoutput.OutputSuccess(newCatalogListOutput(o.csvs))
 	} else {
 		if len(o.csvs.Items) == 0 {
 			log.Info("no deployable operators found")
-			return
+			return nil
 		}
 
 		if len(o.csvs.Items) > 0 {
 			util.DisplayClusterServiceVersions(o.csvs)
 		}
 	}
-	return
+	return nil
 }
 
 // NewCmdCatalogListServices implements the odo catalog list services command

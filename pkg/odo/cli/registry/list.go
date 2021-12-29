@@ -3,21 +3,21 @@ package registry
 import (
 	// Built-in packages
 	"fmt"
-	util2 "github.com/openshift/odo/pkg/odo/cli/registry/util"
 	"io"
 	"os"
 	"text/tabwriter"
 
 	// Third-party packages
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
 	"github.com/spf13/cobra"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 
 	// odo packages
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/odo/util"
-	"github.com/openshift/odo/pkg/preference"
+	util "github.com/redhat-developer/odo/pkg/odo/cli/registry/util"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/preference"
 )
 
 const listCommandName = "list"
@@ -38,26 +38,24 @@ type ListOptions struct {
 
 // NewListOptions creates a new ListOptions instance
 func NewListOptions() *ListOptions {
-	return &ListOptions{
-		printGitRegistryDeprecationWarning: false,
-	}
+	return &ListOptions{}
 }
 
 // Complete completes ListOptions after they've been created
-func (o *ListOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	return
+func (o *ListOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	return nil
 }
 
 // Validate validates the ListOptions based on completed values
 func (o *ListOptions) Validate() (err error) {
-	return
+	return nil
 }
 
 // Run contains the logic for "odo registry list" command
-func (o *ListOptions) Run(cmd *cobra.Command) (err error) {
+func (o *ListOptions) Run() (err error) {
 	cfg, err := preference.New()
 	if err != nil {
-		util.LogErrorAndExit(err, "")
+		return err
 	}
 
 	registryList := cfg.OdoSettings.RegistryList
@@ -67,7 +65,7 @@ func (o *ListOptions) Run(cmd *cobra.Command) (err error) {
 
 	if log.IsJSON() {
 		machineoutput.OutputSuccess(machineoutput.NewRegistryListOutput(registryList))
-		return
+		return nil
 	}
 
 	w := tabwriter.NewWriter(os.Stdout, 5, 2, 3, ' ', tabwriter.TabIndent)
@@ -75,9 +73,9 @@ func (o *ListOptions) Run(cmd *cobra.Command) (err error) {
 	o.printRegistryList(w, registryList)
 	w.Flush()
 	if o.printGitRegistryDeprecationWarning {
-		util2.PrintGitRegistryDeprecationWarning()
+		util.PrintGitRegistryDeprecationWarning()
 	}
-	return
+	return nil
 }
 
 func (o *ListOptions) printRegistryList(w io.Writer, registryList *[]preference.Registry) {
@@ -94,7 +92,7 @@ func (o *ListOptions) printRegistryList(w io.Writer, registryList *[]preference.
 			secure = "Yes"
 		}
 		fmt.Fprintln(w, registry.Name, "\t", registry.URL, "\t", secure)
-		if util2.IsGitBasedRegistry(registry.URL) {
+		if util.IsGitBasedRegistry(registry.URL) {
 			o.printGitRegistryDeprecationWarning = true
 		}
 	}

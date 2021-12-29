@@ -6,14 +6,15 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/openshift/odo/pkg/component"
-	"github.com/openshift/odo/pkg/config"
-	"github.com/openshift/odo/pkg/localConfigProvider"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/occlient"
-	"github.com/openshift/odo/pkg/storage"
-	urlPkg "github.com/openshift/odo/pkg/url"
+	"github.com/redhat-developer/odo/pkg/envinfo"
+	"github.com/redhat-developer/odo/pkg/kclient"
+
+	"github.com/redhat-developer/odo/pkg/component"
+	"github.com/redhat-developer/odo/pkg/localConfigProvider"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/storage"
+	urlPkg "github.com/redhat-developer/odo/pkg/url"
 
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
@@ -72,7 +73,7 @@ func CheckOutputFlag(outputFlag string) error {
 }
 
 // PrintComponentInfo prints Component Information like path, URL & storage
-func PrintComponentInfo(client *occlient.Client, currentComponentName string, componentDesc component.Component, applicationName string, project string) error {
+func PrintComponentInfo(client kclient.ClientInterface, currentComponentName string, componentDesc component.Component, applicationName string, project string) error {
 
 	log.Describef("Component Name: ", currentComponentName)
 	log.Describef("Type: ", componentDesc.Spec.Type)
@@ -108,9 +109,11 @@ func PrintComponentInfo(client *occlient.Client, currentComponentName string, co
 			// Retrieve the storage list
 			storages = storage.StorageList{Items: componentDesc.Spec.StorageSpec}
 		} else {
-			localConfig, err := config.New()
-			LogErrorAndExit(err, "")
-			storageLocal, err := localConfig.ListStorage()
+			envInfo, err := envinfo.New()
+			if err != nil {
+				return err
+			}
+			storageLocal, err := envInfo.ListStorage()
 			if err != nil {
 				return err
 			}
@@ -155,9 +158,9 @@ func PrintComponentInfo(client *occlient.Client, currentComponentName string, co
 
 				switch url.Spec.Kind {
 				case localConfigProvider.ROUTE:
-					urlString = urlPkg.GetURLString(url.Spec.Protocol, url.Spec.Host, "", false)
+					urlString = urlPkg.GetURLString(url.Spec.Protocol, url.Spec.Host, "")
 				case localConfigProvider.INGRESS:
-					urlString = urlPkg.GetURLString(url.Spec.Protocol, "", url.Spec.Host, false)
+					urlString = urlPkg.GetURLString(url.Spec.Protocol, "", url.Spec.Host)
 				default:
 					continue
 				}
@@ -183,8 +186,10 @@ func PrintComponentInfo(client *occlient.Client, currentComponentName string, co
 		for _, linkedService := range componentDesc.Status.LinkedServices {
 
 			// Let's also get the secrets / environment variables that are being passed in.. (if there are any)
-			secrets, err := client.GetKubeClient().GetSecret(linkedService.SecretName, project)
-			LogErrorAndExit(err, "")
+			secrets, err := client.GetSecret(linkedService.SecretName, project)
+			if err != nil {
+				return err
+			}
 
 			if len(secrets.Data) > 0 {
 				// Iterate through the secrets to throw in a string
@@ -234,7 +239,7 @@ func VisitCommands(cmd *cobra.Command, f func(*cobra.Command)) {
 // as well as changes whether or not machine readable output
 // has been passed in..
 //
-// Return the flag usages for the help outout
+// Return the flag usages for the help output
 func ModifyAdditionalFlags(cmd *cobra.Command) string {
 
 	// Hide the machine readable output if the command
@@ -292,4 +297,21 @@ Use "{{.CommandPath}} [command] --help" for more information about a command.{{e
 func ThrowContextError() error {
 	return errors.Errorf(`Please specify the application name and project name
 Or use the command from inside a directory containing an odo component.`)
+}
+
+// MapFromParameters takes an array of strings which are of the format "key=value" and returns a map from these
+// It returns error if any of the string in the array doesn't adhere to "key=value" format
+func MapFromParameters(params []string) (map[string]string, error) {
+	paramsMap := make(map[string]string)
+
+	for _, kv := range params {
+		kvSlice := strings.SplitN(kv, "=", 2)
+		// key value not provided in format of key=value
+		if len(kvSlice) != 2 {
+			return nil, errors.New("parameters not provided in key=value format")
+		}
+		paramsMap[kvSlice[0]] = kvSlice[1]
+	}
+
+	return paramsMap, nil
 }

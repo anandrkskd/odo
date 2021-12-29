@@ -6,16 +6,21 @@ import (
 	"fmt"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
+	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/discovery"
+	"k8s.io/client-go/discovery/cached/memory"
+	"k8s.io/client-go/restmapper"
+
 	"github.com/go-openapi/spec"
 	olm "github.com/operator-framework/api/pkg/operators/v1alpha1"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/log"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/klog"
-)
-
-var (
-	ErrNoSuchOperator = errors.New("could not find specified operator")
 )
 
 const (
@@ -24,7 +29,9 @@ const (
 
 // IsServiceBindingSupported checks if resource of type service binding request present on the cluster
 func (c *Client) IsServiceBindingSupported() (bool, error) {
-	return c.IsResourceSupported("binding.operators.coreos.com", "v1alpha1", "servicebindings")
+	// Detection of SBO has been removed from issue https://github.com/redhat-developer/odo/issues/5084
+	return false, nil
+	//	return c.IsResourceSupported("binding.operators.coreos.com", "v1alpha1", "servicebindings")
 }
 
 // IsCSVSupported checks if resource of type service binding request present on the cluster
@@ -39,7 +46,7 @@ func (c *Client) ListClusterServiceVersions() (*olm.ClusterServiceVersionList, e
 	csvs, err := c.OperatorClient.ClusterServiceVersions(c.Namespace).List(context.TODO(), v1.ListOptions{})
 	if err != nil {
 		if kerrors.IsNotFound(err) {
-			return &olm.ClusterServiceVersionList{}, ErrNoSuchOperator
+			return &olm.ClusterServiceVersionList{}, nil
 		}
 		return &olm.ClusterServiceVersionList{}, err
 	}
@@ -209,4 +216,105 @@ loopDefinitions:
 		return &spec, nil
 	}
 	return nil, nil
+}
+
+// GetCRDSpec returns the specs of a resource in an openAPIv2 format
+func (c *Client) GetCRDSpec(cr *olm.CRDDescription, resourceType string, resourceName string) (*spec.Schema, error) {
+
+	crd, err := c.GetResourceSpecDefinition(cr.Name, cr.Version, resourceName)
+
+	if err != nil {
+		log.Warning("Unable to get CRD specifications:", err)
+	}
+
+	if crd == nil {
+		crd = toOpenAPISpec(cr)
+	}
+
+	return crd, nil
+}
+
+// toOpenAPISpec transforms Spec descriptors from a CRD description to an OpenAPI schema
+func toOpenAPISpec(repr *olm.CRDDescription) *spec.Schema {
+	if len(repr.SpecDescriptors) == 0 {
+		return nil
+	}
+	schema := new(spec.Schema).Typed("object", "")
+	schema.AdditionalProperties = &spec.SchemaOrBool{
+		Allows: false,
+	}
+	for _, param := range repr.SpecDescriptors {
+		addParam(schema, param)
+	}
+	return schema
+}
+
+// addParam adds a Spec Descriptor parameter to an OpenAPI schema
+func addParam(schema *spec.Schema, param olm.SpecDescriptor) {
+	parts := strings.SplitN(param.Path, ".", 2)
+	if len(parts) == 1 {
+		child := spec.StringProperty()
+		if len(param.XDescriptors) == 1 {
+			switch param.XDescriptors[0] {
+			case "urn:alm:descriptor:com.tectonic.ui:podCount":
+				child = spec.Int32Property()
+				// TODO(feloy) more cases, based on
+				// - https://github.com/openshift/console/blob/master/frontend/packages/operator-lifecycle-manager/src/components/descriptors/reference/reference.md
+				// - https://docs.google.com/document/d/17Tdmpu4R6pA5UC4LumyJ2EP6AcotMWM127Jy728hYCk
+			}
+		}
+		child = child.WithTitle(param.DisplayName).WithDescription(param.Description)
+		schema.SetProperty(parts[0], *child)
+	} else {
+		var child *spec.Schema
+		if _, ok := schema.Properties[parts[0]]; ok {
+			c := schema.Properties[parts[0]]
+			child = &c
+		} else {
+			child = new(spec.Schema).Typed("object", "")
+		}
+		param.Path = parts[1]
+		addParam(child, param)
+		schema.SetProperty(parts[0], *child)
+	}
+}
+
+// GetRestMappingFromUnstructured returns rest mappings from unstructured data
+func (client *Client) GetRestMappingFromUnstructured(u unstructured.Unstructured) (*meta.RESTMapping, error) {
+	gvk := u.GroupVersionKind()
+
+	cfg := client.GetClientConfig()
+
+	dc, err := discovery.NewDiscoveryClientForConfig(cfg)
+	if err != nil {
+		return &meta.RESTMapping{}, err
+	}
+	mapper := restmapper.NewDeferredDiscoveryRESTMapper(memory.NewMemCacheClient(dc))
+
+	return mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
+}
+
+// GetOperatorGVRList creates a slice of rest mappings that are provided by Operators (CSV)
+func (client *Client) GetOperatorGVRList() ([]meta.RESTMapping, error) {
+	var operatorGVRList []meta.RESTMapping
+
+	// ignoring the error because
+	csvs, err := client.ListClusterServiceVersions()
+	if err != nil {
+		return operatorGVRList, err
+	}
+	for _, c := range csvs.Items {
+		owned := c.Spec.CustomResourceDefinitions.Owned
+		for i := range owned {
+			g, v, r := GetGVRFromCR(&owned[i])
+			operatorGVRList = append(operatorGVRList, meta.RESTMapping{
+				Resource: schema.GroupVersionResource{
+					Group:    g,
+					Version:  v,
+					Resource: r,
+				},
+			})
+		}
+	}
+	return operatorGVRList, nil
 }

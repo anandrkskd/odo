@@ -10,8 +10,8 @@ import (
 	devfileParser "github.com/devfile/library/pkg/devfile/parser"
 	parsercommon "github.com/devfile/library/pkg/devfile/parser/data/v2/common"
 	"github.com/devfile/library/pkg/testingutil"
-	odoTestingUtil "github.com/openshift/odo/pkg/testingutil"
-	"github.com/openshift/odo/pkg/util"
+	odoTestingUtil "github.com/redhat-developer/odo/pkg/testingutil"
+	"github.com/redhat-developer/odo/pkg/util"
 
 	"github.com/pkg/errors"
 
@@ -51,8 +51,7 @@ func createFakeDeployment(fkclient *Client, fkclientset *FakeClientset, podName 
 		ObjectMeta: objectMeta,
 		Containers: containers,
 	}
-	deploy := generator.GetDeployment(deploymentParams)
-
+	deploy, _ := generator.GetDeployment(devObj, deploymentParams)
 	fkclientset.Kubernetes.PrependReactor("patch", "deployments", func(action ktesting.Action) (bool, runtime.Object, error) {
 		if podName == "" {
 			return true, nil, errors.Errorf("deployment name is empty")
@@ -234,8 +233,7 @@ func TestUpdateDeployment(t *testing.T) {
 				ObjectMeta: objectMeta,
 				Containers: containers,
 			}
-			deploy := generator.GetDeployment(deploymentParams)
-
+			deploy, _ := generator.GetDeployment(devObj, deploymentParams)
 			fkclientset.Kubernetes.PrependReactor("patch", "deployments", func(action ktesting.Action) (bool, runtime.Object, error) {
 				if tt.deploymentName == "" {
 					return true, nil, errors.Errorf("deployment name is empty")

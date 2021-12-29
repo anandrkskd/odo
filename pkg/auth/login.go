@@ -7,7 +7,7 @@ import (
 	"os"
 
 	"github.com/openshift/oc/pkg/cli/login"
-	odolog "github.com/openshift/odo/pkg/log"
+	odolog "github.com/redhat-developer/odo/pkg/log"
 	kapierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/client-go/tools/clientcmd"
@@ -114,9 +114,8 @@ func copyAndFilter(w io.Writer, r io.Reader) ([]byte, error) {
 		if n > 0 {
 			d := buf[:n]
 			out = append(out, d...)
-			_, err := w.Write(filteredInformation(d))
-			if err != nil {
-				return out, err
+			if _, e := w.Write(filteredInformation(d)); e != nil {
+				return out, e
 			}
 		}
 		if err != nil {

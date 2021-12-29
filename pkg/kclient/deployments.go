@@ -7,9 +7,11 @@ import (
 	"sort"
 	"time"
 
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/util"
+	"k8s.io/apimachinery/pkg/api/meta"
+
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/util"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
@@ -20,7 +22,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/klog"
 
-	componentlabels "github.com/openshift/odo/pkg/component/labels"
+	componentlabels "github.com/redhat-developer/odo/pkg/component/labels"
 	apiMachineryWatch "k8s.io/apimachinery/pkg/watch"
 )
 
@@ -324,20 +326,17 @@ func (c *Client) DeleteDeployment(labels map[string]string) error {
 }
 
 // CreateDynamicResource creates a dynamic custom resource
-func (c *Client) CreateDynamicResource(exampleCustomResource map[string]interface{}, ownerReferences []metav1.OwnerReference, group, version, resource string) error {
-	deploymentRes := schema.GroupVersionResource{Group: group, Version: version, Resource: resource}
+func (c *Client) CreateDynamicResource(resource unstructured.Unstructured, gvr *meta.RESTMapping) error {
+	klog.V(5).Infoln("Applying resource via server-side apply:")
+	klog.V(5).Infoln(resourceAsJson(resource.Object))
 
-	deployment := &unstructured.Unstructured{
-		Object: exampleCustomResource,
+	data, err := json.Marshal(resource.Object)
+	if err != nil {
+		return errors.Wrapf(err, "unable to marshal resource")
 	}
 
-	deployment.SetOwnerReferences(ownerReferences)
-
-	debugOut, _ := json.MarshalIndent(deployment, " ", " ")
-	klog.V(5).Infoln("Creating resource:")
-	klog.V(5).Infoln(string(debugOut))
-	// Create the dynamic resource based on the alm-example for the CRD
-	_, err := c.DynamicClient.Resource(deploymentRes).Namespace(c.Namespace).Create(context.TODO(), deployment, metav1.CreateOptions{FieldManager: FieldManager})
+	// Patch the dynamic resource
+	_, err = c.DynamicClient.Resource(gvr.Resource).Namespace(c.Namespace).Patch(context.TODO(), resource.GetName(), types.ApplyPatchType, data, metav1.PatchOptions{FieldManager: FieldManager, Force: boolPtr(true)})
 	if err != nil {
 		return err
 	}
@@ -363,8 +362,7 @@ func (c *Client) ListDynamicResource(group, version, resource string) (*unstruct
 	return list, nil
 }
 
-// GetDynamicResource returns an unstructured instances of a Custom
-// Resource currently deployed in the active namespace of the cluster
+// GetDynamicResource returns an unstructured instance of a Custom Resource currently deployed in the active namespace
 func (c *Client) GetDynamicResource(group, version, resource, name string) (*unstructured.Unstructured, error) {
 	deploymentRes := schema.GroupVersionResource{Group: group, Version: version, Resource: resource}
 
@@ -434,7 +432,7 @@ func (c *Client) UnlinkSecret(secretName, componentName, applicationName string)
 	return c.jsonPatchDeployment(componentlabels.GetSelector(componentName, applicationName), deploymentPatchProvider)
 }
 
-// this function will look up the appropriate DC, and execute the specified patch
+// jsonPatchDeployment will look up the appropriate Deployment, and execute the specified patch
 // the whole point of using patch is to avoid race conditions where we try to update
 // deployment while it's being simultaneously updated from another source (for example Kubernetes itself)
 // this will result in the triggering of a redeployment
@@ -446,15 +444,15 @@ func (c *Client) jsonPatchDeployment(deploymentSelector string, deploymentPatchP
 	}
 
 	if deploymentPatchProvider != nil {
-		patch, err := deploymentPatchProvider(deployment)
-		if err != nil {
-			return errors.Wrap(err, "Unable to create a patch for the Deployment")
+		patch, e := deploymentPatchProvider(deployment)
+		if e != nil {
+			return errors.Wrap(e, "Unable to create a patch for the Deployment")
 		}
 
 		// patch the Deployment with the secret
-		_, err = c.KubeClient.AppsV1().Deployments(c.Namespace).Patch(context.TODO(), deployment.Name, types.JSONPatchType, []byte(patch), metav1.PatchOptions{FieldManager: FieldManager})
-		if err != nil {
-			return errors.Wrapf(err, "Deployment not patched %s", deployment.Name)
+		_, e = c.KubeClient.AppsV1().Deployments(c.Namespace).Patch(context.TODO(), deployment.Name, types.JSONPatchType, []byte(patch), metav1.PatchOptions{FieldManager: FieldManager})
+		if e != nil {
+			return errors.Wrapf(e, "Deployment not patched %s", deployment.Name)
 		}
 	} else {
 		return errors.Wrapf(err, "deploymentPatch was not properly set")
@@ -467,15 +465,15 @@ func (c *Client) jsonPatchDeployment(deploymentSelector string, deploymentPatchP
 // returns slice of unique label values
 func (c *Client) GetDeploymentLabelValues(label string, selector string) ([]string, error) {
 
-	// List DeploymentConfig according to selectors
-	dcList, err := c.appsClient.Deployments(c.Namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: selector})
+	// List Deployment according to selectors
+	deploymentList, err := c.appsClient.Deployments(c.Namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: selector})
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to list DeploymentConfigs")
 	}
 
 	// Grab all the matched strings
 	var values []string
-	for _, elem := range dcList.Items {
+	for _, elem := range deploymentList.Items {
 		for key, val := range elem.Labels {
 			if key == label {
 				values = append(values, val)
@@ -487,27 +485,6 @@ func (c *Client) GetDeploymentLabelValues(label string, selector string) ([]stri
 	sort.Strings(values)
 
 	return values, nil
-}
-
-// GetDeploymentConfigsFromSelector returns an array of Deployment Config
-// resources which match the given selector
-func (c *Client) GetDeploymentConfigsFromSelector(selector string) ([]appsv1.Deployment, error) {
-	var dcList *appsv1.DeploymentList
-	var err error
-
-	if selector != "" {
-		dcList, err = c.appsClient.Deployments(c.Namespace).List(context.TODO(), metav1.ListOptions{
-			LabelSelector: selector,
-		})
-	} else {
-		dcList, err = c.appsClient.Deployments(c.Namespace).List(context.TODO(), metav1.ListOptions{
-			FieldSelector: fields.Set{"metadata.namespace": c.Namespace}.AsSelector().String(),
-		})
-	}
-	if err != nil {
-		return nil, errors.Wrap(err, "unable to list DeploymentConfigs")
-	}
-	return dcList.Items, nil
 }
 
 // GetDeploymentAPIVersion returns a map with Group, Version, Resource information of Deployment objects

@@ -12,20 +12,19 @@ import (
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v2"
 
-	"github.com/openshift/odo/pkg/catalog"
-	"github.com/openshift/odo/pkg/devfile/validate"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/util"
+	"github.com/redhat-developer/odo/pkg/catalog"
+	"github.com/redhat-developer/odo/pkg/devfile/validate"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
 
 	devfilev1 "github.com/devfile/api/v2/pkg/apis/workspaces/v1alpha2"
 	"github.com/devfile/library/pkg/devfile/parser"
 	"github.com/devfile/library/pkg/devfile/parser/data"
 	parsercommon "github.com/devfile/library/pkg/devfile/parser/data/v2/common"
-	"github.com/openshift/odo/pkg/devfile"
+	"github.com/redhat-developer/odo/pkg/devfile"
 
-	"k8s.io/klog"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 )
 
@@ -42,14 +41,14 @@ This describes the component and its associated starter projects.
 
 // DescribeComponentOptions encapsulates the options for the odo catalog describe component command
 type DescribeComponentOptions struct {
-	// name of the component to describe, from command arguments
-	componentName string
-	// if devfile components with name that matches arg[0]
-	devfileComponents []catalog.DevfileComponentType
-	// if componentName is a classic/odov1 component
-	component string
-	// generic context options common to all commands
+	// Context
 	*genericclioptions.Context
+
+	// Parameters
+	componentName string
+
+	// devfile components with name that matches componentName
+	devfileComponents []catalog.DevfileComponentType
 }
 
 // NewDescribeComponentOptions creates a new DescribeComponentOptions instance
@@ -58,47 +57,29 @@ func NewDescribeComponentOptions() *DescribeComponentOptions {
 }
 
 // Complete completes DescribeComponentOptions after they've been created
-func (o *DescribeComponentOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
+func (o *DescribeComponentOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
 	o.componentName = args[0]
-	tasks := util.NewConcurrentTasks(2)
 
-	o.Context, err = genericclioptions.NewContext(cmd, true)
+	o.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline).IsOffline())
 	if err != nil {
 		return err
 	}
-	tasks.Add(util.ConcurrentTask{ToRun: func(errChannel chan error) {
-		catalogList, err := catalog.ListComponents(o.Client)
-		if err != nil {
-			// TODO:
-			// This MAY have to change in the future.. There is no good way to determine whether the user
-			// wants to list OpenShift or Kubernetes components. So we simply just warn in debug V(4) if
-			// we are unable to list anything from OpenShift.
-			klog.V(4).Info("Please log in to an OpenShift cluster to list OpenShift/s2i components")
-		}
-		for _, image := range catalogList.Items {
-			if image.Name == o.componentName {
-				o.component = image.Name
-			}
-		}
-	}})
 
-	tasks.Add(util.ConcurrentTask{ToRun: func(errChannel chan error) {
-		catalogDevfileList, err := catalog.ListDevfileComponents("")
-		if catalogDevfileList.DevfileRegistries == nil {
-			log.Warning("Please run 'odo registry add <registry name> <registry URL>' to add registry for listing devfile components\n")
-		}
-		if err != nil {
-			errChannel <- err
-		}
-		o.GetDevfileComponentsByName(catalogDevfileList)
-	}})
+	catalogDevfileList, err := catalog.ListDevfileComponents("")
+	if catalogDevfileList.DevfileRegistries == nil {
+		log.Warning("Please run 'odo registry add <registry name> <registry URL>' to add registry for listing devfile components\n")
+	}
+	if err != nil {
+		return err
+	}
 
-	return tasks.Run()
+	o.devfileComponents = listDevfileComponentsByName(catalogDevfileList, o.componentName)
+	return nil
 }
 
 // Validate validates the DescribeComponentOptions based on completed values
 func (o *DescribeComponentOptions) Validate() (err error) {
-	if len(o.devfileComponents) == 0 && o.component == "" {
+	if len(o.devfileComponents) == 0 {
 		return errors.Wrapf(err, "No components with the name \"%s\" found", o.componentName)
 	}
 
@@ -113,7 +94,7 @@ type DevfileComponentDescription struct {
 }
 
 // Run contains the logic for the command associated with DescribeComponentOptions
-func (o *DescribeComponentOptions) Run(cmd *cobra.Command) (err error) {
+func (o *DescribeComponentOptions) Run() (err error) {
 	w := tabwriter.NewWriter(os.Stdout, 5, 2, 3, ' ', tabwriter.TabIndent)
 	if log.IsJSON() {
 		if len(o.devfileComponents) > 0 {
@@ -156,11 +137,6 @@ func (o *DescribeComponentOptions) Run(cmd *cobra.Command) (err error) {
 		} else {
 			fmt.Fprintln(w, "There are no Odo devfile components with the name \""+o.componentName+"\"")
 		}
-		if o.component != "" {
-			fmt.Fprintln(w, "\nS2I Based Components:")
-			fmt.Fprintln(w, "-"+o.component)
-		}
-		fmt.Fprintln(w)
 	}
 
 	return nil
@@ -184,35 +160,22 @@ func NewCmdCatalogDescribeComponent(name, fullName string) *cobra.Command {
 	return command
 }
 
-// GetDevfileComponentsByName gets all the devfiles that have the same name as the specified components
-func (o *DescribeComponentOptions) GetDevfileComponentsByName(catalogDevfileList catalog.DevfileComponentTypeList) {
+// listDevfileComponentsByName lists all the devfile components that have the same name as the specified component
+func listDevfileComponentsByName(catalogDevfileList catalog.DevfileComponentTypeList, componentName string) []catalog.DevfileComponentType {
+	var components []catalog.DevfileComponentType
 	for _, devfileComponent := range catalogDevfileList.Items {
-		if devfileComponent.Name == o.componentName {
-			o.devfileComponents = append(o.devfileComponents, devfileComponent)
+		if devfileComponent.Name == componentName {
+			components = append(components, devfileComponent)
 		}
 	}
+	return components
 }
 
 // GetDevfile downloads the devfile in memory and return the devfile object
 func GetDevfile(devfileComponent catalog.DevfileComponentType) (parser.DevfileObj, error) {
-	var devObj parser.DevfileObj
-	var err error
-
-	if strings.Contains(devfileComponent.Registry.URL, "github") {
-		devObj, err = devfile.ParseFromURL(devfileComponent.Registry.URL + devfileComponent.Link)
-		if err != nil {
-			return devObj, errors.Wrapf(err, "Failed to download devfile.yaml from Github-based registry for devfile component: %s", devfileComponent.Name)
-		}
-	} else {
-		registryURL, err := url.Parse(devfileComponent.Registry.URL)
-		if err != nil {
-			return devObj, errors.Wrapf(err, "Failed to parse registry URL for devfile component: %s", devfileComponent.Name)
-		}
-		registryURL.Path = path.Join(registryURL.Path, "devfiles", devfileComponent.Name)
-		devObj, err = devfile.ParseFromURL(registryURL.String())
-		if err != nil {
-			return devObj, errors.Wrapf(err, "Failed to download devfile.yaml from OCI-based registry for devfile component: %s", devfileComponent.Name)
-		}
+	devObj, err := getDevFileNoValidation(devfileComponent)
+	if err != nil {
+		return devObj, err
 	}
 
 	err = validate.ValidateDevfileData(devObj.Data)
@@ -220,6 +183,20 @@ func GetDevfile(devfileComponent catalog.DevfileComponentType) (parser.DevfileOb
 		return devObj, err
 	}
 	return devObj, nil
+}
+
+func getDevFileNoValidation(devfileComponent catalog.DevfileComponentType) (parser.DevfileObj, error) {
+	if strings.Contains(devfileComponent.Registry.URL, "github") {
+		devObj, err := devfile.ParseAndValidateFromURL(devfileComponent.Registry.URL + devfileComponent.Link)
+		return devObj, errors.Wrapf(err, "Failed to download devfile.yaml from Github-based registry for devfile component: %s", devfileComponent.Name)
+	}
+	registryURL, err := url.Parse(devfileComponent.Registry.URL)
+	if err != nil {
+		return parser.DevfileObj{}, errors.Wrapf(err, "Failed to parse registry URL for devfile component: %s", devfileComponent.Name)
+	}
+	registryURL.Path = path.Join(registryURL.Path, "devfiles", devfileComponent.Name)
+	devObj, err := devfile.ParseAndValidateFromURL(registryURL.String())
+	return devObj, errors.Wrapf(err, "Failed to download devfile.yaml from OCI-based registry for devfile component: %s", devfileComponent.Name)
 }
 
 // PrintDevfileStarterProjects prints all the starter projects in a devfile

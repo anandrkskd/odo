@@ -1,18 +1,16 @@
 package genericclioptions
 
 import (
-	"github.com/openshift/odo/pkg/kclient"
-	"github.com/openshift/odo/pkg/occlient"
+	"github.com/redhat-developer/odo/pkg/kclient"
 )
 
-func NewFakeContext(project, application, component string, client *occlient.Client, kclient kclient.ClientInterface) *Context {
+func NewFakeContext(project, application, component string, kclient kclient.ClientInterface) *Context {
 	return &Context{
 		internalCxt{
-			Client:      client,
 			KClient:     kclient,
-			Project:     project,
-			Application: application,
-			cmp:         component,
+			project:     project,
+			application: application,
+			component:   component,
 		},
 	}
 }

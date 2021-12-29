@@ -2,16 +2,18 @@ package component
 
 import (
 	"fmt"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
 	"os"
 
-	"github.com/openshift/odo/pkg/component"
-	appCmd "github.com/openshift/odo/pkg/odo/cli/application"
-	projectCmd "github.com/openshift/odo/pkg/odo/cli/project"
-	odoutil "github.com/openshift/odo/pkg/odo/util"
-	"github.com/openshift/odo/pkg/odo/util/completion"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+
+	"github.com/redhat-developer/odo/pkg/component"
+	appCmd "github.com/redhat-developer/odo/pkg/odo/cli/application"
+	projectCmd "github.com/redhat-developer/odo/pkg/odo/cli/project"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/odo/util/completion"
 
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 
@@ -27,24 +29,29 @@ var describeExample = ktemplates.Examples(`  # Describe nodejs component
 
 // DescribeOptions is a dummy container to attach complete, validate and run pattern
 type DescribeOptions struct {
-	componentContext string
+	// Component context
 	*ComponentOptions
+
+	// Flags
+	contextFlag string
 }
 
 // NewDescribeOptions returns new instance of ListOptions
 func NewDescribeOptions() *DescribeOptions {
-	return &DescribeOptions{"", &ComponentOptions{}}
+	return &DescribeOptions{
+		ComponentOptions: &ComponentOptions{},
+	}
 }
 
 // Complete completes describe args
-func (do *DescribeOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	if do.componentContext == "" {
-		do.componentContext, err = os.Getwd()
+func (do *DescribeOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	if do.contextFlag == "" {
+		do.contextFlag, err = os.Getwd()
 		if err != nil {
 			return err
 		}
 	}
-	err = do.ComponentOptions.Complete(name, cmd, args)
+	err = do.ComponentOptions.Complete(name, cmdline, args)
 	if err != nil {
 		return err
 	}
@@ -54,7 +61,7 @@ func (do *DescribeOptions) Complete(name string, cmd *cobra.Command, args []stri
 // Validate validates the describe parameters
 func (do *DescribeOptions) Validate() (err error) {
 
-	if !((do.Application != "" && do.Project != "") || do.LocalConfigInfo.Exists() || do.EnvSpecificInfo.Exists()) {
+	if !((do.GetApplication() != "" && do.GetProject() != "") || do.EnvSpecificInfo.Exists()) {
 		return fmt.Errorf("component %v does not exist", do.componentName)
 	}
 
@@ -62,9 +69,9 @@ func (do *DescribeOptions) Validate() (err error) {
 }
 
 // Run has the logic to perform the required actions as part of command
-func (do *DescribeOptions) Run(cmd *cobra.Command) (err error) {
+func (do *DescribeOptions) Run() (err error) {
 
-	cfd, err := component.NewComponentFullDescriptionFromClientAndLocalConfig(do.Context.Client, do.LocalConfigInfo, do.EnvSpecificInfo, do.componentName, do.Context.Application, do.Context.Project, do.componentContext)
+	cfd, err := component.NewComponentFullDescriptionFromClientAndLocalConfigProvider(do.Context.KClient, do.EnvSpecificInfo, do.componentName, do.Context.GetApplication(), do.Context.GetProject(), do.contextFlag)
 	if err != nil {
 		return err
 	}
@@ -72,7 +79,7 @@ func (do *DescribeOptions) Run(cmd *cobra.Command) (err error) {
 	if log.IsJSON() {
 		machineoutput.OutputSuccess(cfd)
 	} else {
-		err = cfd.Print(do.Context.Client)
+		err = cfd.Print(do.Context.KClient)
 		if err != nil {
 			return err
 		}
@@ -99,7 +106,7 @@ func NewCmdDescribe(name, fullName string) *cobra.Command {
 	describeCmd.SetUsageTemplate(odoutil.CmdUsageTemplate)
 	completion.RegisterCommandHandler(describeCmd, completion.ComponentNameCompletionHandler)
 	// Adding --context flag
-	genericclioptions.AddContextFlag(describeCmd, &do.componentContext)
+	odoutil.AddContextFlag(describeCmd, &do.contextFlag)
 
 	//Adding `--project` flag
 	projectCmd.AddProjectFlag(describeCmd)

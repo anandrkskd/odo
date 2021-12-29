@@ -6,7 +6,7 @@ import (
 
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
-	"github.com/openshift/odo/tests/helper"
+	"github.com/redhat-developer/odo/tests/helper"
 	"github.com/tidwall/gjson"
 )
 
@@ -51,6 +51,21 @@ var _ = Describe("odo preference and config command tests", func() {
 		})
 	})
 
+	When("running odo config view", func() {
+		It("should pass if devfile is present in current dir", func() {
+			helper.Chdir(commonVar.Context)
+			cmpName := helper.RandString(6)
+			helper.Cmd("odo", "create", cmpName, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile.yaml")).ShouldPass()
+			out := helper.Cmd("odo", "config", "view").ShouldPass().Out()
+			helper.MatchAllInOutput(out, []string{"runtime", "Memory: 1024Mi"})
+		})
+
+		It("should fail if devfile not present in current dir", func() {
+			err := helper.Cmd("odo", "config", "view").ShouldFail().Err()
+			Expect(err).To(ContainSubstring("the current directory does not represent an odo component."))
+		})
+	})
+
 	Context("When viewing global config", func() {
 		var newContext string
 		// ConsentTelemetry is set to false in helper.CommonBeforeEach so that it does not prompt to set a value
@@ -65,7 +80,7 @@ var _ = Describe("odo preference and config command tests", func() {
 		})
 		It("should get the default global config keys", func() {
 			configOutput := helper.Cmd("odo", "preference", "view").ShouldPass().Out()
-			preferences := []string{"UpdateNotification", "NamePrefix", "Timeout", "BuildTimeout", "PushTimeout", "Experimental", "Ephemeral", "ConsentTelemetry"}
+			preferences := []string{"UpdateNotification", "NamePrefix", "Timeout", "BuildTimeout", "PushTimeout", "Ephemeral", "ConsentTelemetry"}
 			helper.MatchAllInOutput(configOutput, preferences)
 			for _, key := range preferences {
 				value := helper.GetPreferenceValue(key)
@@ -82,7 +97,6 @@ var _ = Describe("odo preference and config command tests", func() {
 			{"Timeout", "5", "6", "foo"},
 			{"NamePrefix", "foo", "bar", ""},
 			{"BuildTimeout", "5", "7", "foo"},
-			{"Experimental", "false", "true", "foo"},
 			// !! Do not test ConsentTelemetry with true because it sends out the telemetry data and messes up the statistics !!
 			{"ConsentTelemetry", "false", "false", "foo"},
 			{"PushTimeout", "4", "6", "f00"},
@@ -129,7 +143,7 @@ var _ = Describe("odo preference and config command tests", func() {
 		var token string
 		BeforeEach(func() {
 			helper.CopyExample(filepath.Join("source", "nodejs"), commonVar.Context)
-			helper.Cmd("odo", "create", "nodejs", "nodejs", "--project", commonVar.Project, "--context", commonVar.Context).ShouldPass()
+			helper.Cmd("odo", "create", "nodejs", "--project", commonVar.Project, "--context", commonVar.Context, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile-registry.yaml")).ShouldPass()
 			ocRunner = helper.NewOcRunner("oc")
 			token = ocRunner.GetToken()
 			ocRunner.Logout()
@@ -185,7 +199,7 @@ var _ = Describe("odo preference and config command tests", func() {
 		// !! Do not test with true because it sends out the telemetry data and messes up the statistics !!
 		It("should not prompt the user", func() {
 			helper.Cmd("odo", "preference", "set", "ConsentTelemetry", "false", "-f").ShouldPass()
-			output := helper.Cmd("odo", "create", "nodejs", "--context", commonVar.Context).ShouldPass().Out()
+			output := helper.Cmd("odo", "create", "--context", commonVar.Context, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile-registry.yaml")).ShouldPass().Out()
 			Expect(output).ToNot(ContainSubstring(promptMessageSubString))
 		})
 	})

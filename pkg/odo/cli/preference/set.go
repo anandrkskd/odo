@@ -4,13 +4,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/openshift/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
 
-	"github.com/openshift/odo/pkg/odo/cli/ui"
-	"github.com/openshift/odo/pkg/preference"
+	"github.com/redhat-developer/odo/pkg/odo/cli/ui"
+	"github.com/redhat-developer/odo/pkg/preference"
 
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
 	"github.com/spf13/cobra"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 )
@@ -27,9 +28,12 @@ var (
 
 // SetOptions encapsulates the options for the command
 type SetOptions struct {
-	paramName       string
-	paramValue      string
-	configForceFlag bool
+	// Flags
+	forceFlag bool
+
+	// Parameters
+	paramName  string
+	paramValue string
 }
 
 // NewSetOptions creates a new SetOptions instance
@@ -38,7 +42,7 @@ func NewSetOptions() *SetOptions {
 }
 
 // Complete completes SetOptions after they've been created
-func (o *SetOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
+func (o *SetOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
 	o.paramName = args[0]
 	o.paramValue = args[1]
 	return
@@ -50,15 +54,15 @@ func (o *SetOptions) Validate() (err error) {
 }
 
 // Run contains the logic for the command
-func (o *SetOptions) Run(cmd *cobra.Command) (err error) {
+func (o *SetOptions) Run() (err error) {
 
 	cfg, err := preference.New()
 
 	if err != nil {
-		return errors.Errorf("unable to set preference, something is wrong with odo, kindly raise an issue at https://github.com/openshift/odo/issues/new?template=Bug.md")
+		return errors.Errorf("unable to set preference, something is wrong with odo, kindly raise an issue at https://github.com/redhat-developer/odo/issues/new?template=Bug.md")
 	}
 
-	if !o.configForceFlag {
+	if !o.forceFlag {
 		if isSet := cfg.IsSet(o.paramName); isSet {
 			// TODO: could add a logic to check if the new value set by the user is not same as the current value
 			if !ui.Proceed(fmt.Sprintf("%v is already set. Do you want to override it in the config", o.paramName)) {
@@ -109,6 +113,6 @@ func NewCmdSet(name, fullName string) *cobra.Command {
 			genericclioptions.GenericRun(o, cmd, args)
 		},
 	}
-	preferenceSetCmd.Flags().BoolVarP(&o.configForceFlag, "force", "f", false, "Don't ask for confirmation, set the preference directly")
+	preferenceSetCmd.Flags().BoolVarP(&o.forceFlag, "force", "f", false, "Don't ask for confirmation, set the preference directly")
 	return preferenceSetCmd
 }

@@ -5,14 +5,16 @@ import (
 	"fmt"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
 	devfile "github.com/devfile/api/v2/pkg/apis/workspaces/v1alpha2"
 	"github.com/devfile/library/pkg/devfile/generator"
 	devfilefs "github.com/devfile/library/pkg/testingutil/filesystem"
 	"github.com/ghodss/yaml"
-	applabels "github.com/openshift/odo/pkg/application/labels"
-	componentlabels "github.com/openshift/odo/pkg/component/labels"
-	"github.com/openshift/odo/pkg/kclient"
-	"github.com/openshift/odo/pkg/log"
+	applabels "github.com/redhat-developer/odo/pkg/application/labels"
+	componentlabels "github.com/redhat-developer/odo/pkg/component/labels"
+	"github.com/redhat-developer/odo/pkg/kclient"
+	"github.com/redhat-developer/odo/pkg/log"
 	servicebinding "github.com/redhat-developer/service-binding-operator/apis/binding/v1alpha1"
 	v1 "k8s.io/api/apps/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
@@ -70,36 +72,34 @@ func pushLinksWithOperator(client kclient.ClientInterface, k8sComponents []devfi
 		}
 
 		// convert the YAML definition into map[string]interface{} since it's needed to create dynamic resource
-		d := NewDynamicCRD()
-		err := yaml.Unmarshal([]byte(strCRD), &d.OriginalCRD)
-		if err != nil {
-			return false, err
+		u := unstructured.Unstructured{}
+		if e := yaml.Unmarshal([]byte(strCRD), &u.Object); e != nil {
+			return false, e
 		}
 
-		if !isLinkResource(d.OriginalCRD["kind"].(string)) {
+		if !isLinkResource(u.GetKind()) {
 			// operator hub is not installed on the cluster
 			// or it's a service binding related resource
 			continue
 		}
 
-		crdName, ok := getCRDName(d.OriginalCRD)
-		if !ok {
-			continue
-		}
+		crdName := u.GetName()
+		u.SetOwnerReferences([]metav1.OwnerReference{ownerReference})
+		u.SetLabels(labels)
 
-		cr, _, err := createOperatorService(client, d, labels, []metav1.OwnerReference{ownerReference})
-		delete(deployed, cr+"/"+crdName)
+		err = createOperatorService(client, u)
+		delete(deployed, u.GetKind()+"/"+crdName)
 		if err != nil {
 			if strings.Contains(err.Error(), "already exists") {
 				// this could be the case when "odo push" was executed after making change to code but there was no change to the service itself
-				// TODO: better way to handle this might be introduced by https://github.com/openshift/odo/issues/4553
+				// TODO: better way to handle this might be introduced by https://github.com/redhat-developer/odo/issues/4553
 				continue // this ensures that services slice is not updated
 			} else {
 				return false, err
 			}
 		}
 
-		name, _ := d.GetServiceNameFromCRD() // ignoring error because invalid yaml won't be inserted into devfile through odo
+		name := u.GetName()
 		log.Successf("Created link %q using Service Binding Operator on the cluster; component will be restarted", name)
 		restartNeeded = true
 	}
@@ -129,7 +129,7 @@ func pushLinksWithOperator(client kclient.ClientInterface, k8sComponents []devfi
 func pushLinksWithoutOperator(client kclient.ClientInterface, k8sComponents []devfile.Component, labels map[string]string, deployment *v1.Deployment, context string) (bool, error) {
 
 	// check csv support before proceeding
-	csvSupport, err := IsCSVSupported()
+	csvSupport, err := client.IsCSVSupported()
 	if err != nil {
 		return false, err
 	}
@@ -161,13 +161,12 @@ func pushLinksWithoutOperator(client kclient.ClientInterface, k8sComponents []de
 		}
 
 		// convert the YAML definition into map[string]interface{} since it's needed to create dynamic resource
-		d := NewDynamicCRD()
-		err := yaml.Unmarshal([]byte(strCRD), &d.OriginalCRD)
-		if err != nil {
-			return false, err
+		u := unstructured.Unstructured{}
+		if e := yaml.Unmarshal([]byte(strCRD), &u.Object); e != nil {
+			return false, e
 		}
 
-		if !isLinkResource(d.OriginalCRD["kind"].(string)) {
+		if !isLinkResource(u.GetKind()) {
 			// not a service binding object, thus continue
 			continue
 		}
@@ -236,9 +235,9 @@ func pushLinksWithoutOperator(client kclient.ClientInterface, k8sComponents []de
 		if _, ok := clusterLinksMap[linkName]; !ok {
 			if serviceCompMap == nil {
 				// prevent listing of services unless required
-				services, err := client.ListServices("")
-				if err != nil {
-					return false, err
+				services, e := client.ListServices("")
+				if e != nil {
+					return false, e
 				}
 
 				// get the services and get match them against the component

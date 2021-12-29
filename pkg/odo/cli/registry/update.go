@@ -11,10 +11,11 @@ import (
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 
 	// odo packages
-	registryUtil "github.com/openshift/odo/pkg/odo/cli/registry/util"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/preference"
-	"github.com/openshift/odo/pkg/util"
+	registryUtil "github.com/redhat-developer/odo/pkg/odo/cli/registry/util"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/preference"
+	"github.com/redhat-developer/odo/pkg/util"
 )
 
 const updateCommandName = "update"
@@ -30,12 +31,16 @@ var (
 
 // UpdateOptions encapsulates the options for the "odo registry update" command
 type UpdateOptions struct {
-	operation    string
+	// Parameters
 	registryName string
 	registryURL  string
-	user         string
-	token        string
-	forceFlag    bool
+
+	// Flags
+	tokenFlag string
+	forceFlag bool
+
+	operation string
+	user      string
 }
 
 // NewUpdateOptions creates a new UpdateOptions instance
@@ -44,12 +49,12 @@ func NewUpdateOptions() *UpdateOptions {
 }
 
 // Complete completes UpdateOptions after they've been created
-func (o *UpdateOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
+func (o *UpdateOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
 	o.operation = "update"
 	o.registryName = args[0]
 	o.registryURL = args[1]
 	o.user = "default"
-	return
+	return nil
 }
 
 // Validate validates the UpdateOptions based on completed values
@@ -61,17 +66,24 @@ func (o *UpdateOptions) Validate() (err error) {
 	if registryUtil.IsGitBasedRegistry(o.registryURL) {
 		registryUtil.PrintGitRegistryDeprecationWarning()
 	}
-	return
+	return nil
 }
 
 // Run contains the logic for "odo registry update" command
-func (o *UpdateOptions) Run(cmd *cobra.Command) (err error) {
+func (o *UpdateOptions) Run() (err error) {
 	secureBeforeUpdate := false
 	secureAfterUpdate := false
-	if registryUtil.IsSecure(o.registryName) {
+
+	secure, err := registryUtil.IsSecure(o.registryName)
+	if err != nil {
+		return err
+	}
+
+	if secure {
 		secureBeforeUpdate = true
 	}
-	if o.token != "" {
+
+	if o.tokenFlag != "" {
 		secureAfterUpdate = true
 	}
 
@@ -85,7 +97,7 @@ func (o *UpdateOptions) Run(cmd *cobra.Command) (err error) {
 	}
 
 	if secureAfterUpdate {
-		err = keyring.Set(util.CredentialPrefix+o.registryName, o.user, o.token)
+		err = keyring.Set(util.CredentialPrefix+o.registryName, o.user, o.tokenFlag)
 		if err != nil {
 			return errors.Wrap(err, "unable to store registry credential to keyring")
 		}
@@ -113,7 +125,7 @@ func NewCmdUpdate(name, fullName string) *cobra.Command {
 		},
 	}
 
-	registryUpdateCmd.Flags().StringVar(&o.token, "token", "", "Token to be used to access secure registry")
+	registryUpdateCmd.Flags().StringVar(&o.tokenFlag, "token", "", "Token to be used to access secure registry")
 	registryUpdateCmd.Flags().BoolVarP(&o.forceFlag, "force", "f", false, "Don't ask for confirmation, update the registry directly")
 
 	return registryUpdateCmd

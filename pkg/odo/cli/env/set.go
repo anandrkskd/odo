@@ -4,13 +4,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/openshift/odo/pkg/envinfo"
-	"github.com/openshift/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/envinfo"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
 
-	"github.com/openshift/odo/pkg/odo/cli/ui"
+	"github.com/redhat-developer/odo/pkg/odo/cli/ui"
 
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
 	"github.com/spf13/cobra"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 )
@@ -40,11 +41,16 @@ var (
 
 // SetOptions encapsulates the options for the command
 type SetOptions struct {
-	context    string
-	cfg        *envinfo.EnvSpecificInfo
+	// Env context
+	cfg *envinfo.EnvSpecificInfo
+
+	// Parameters
 	paramName  string
 	paramValue string
-	forceFlag  bool
+
+	// Flags
+	contextFlag string
+	forceFlag   bool
 }
 
 // NewSetOptions creates a new SetOptions instance
@@ -53,8 +59,8 @@ func NewSetOptions() *SetOptions {
 }
 
 // Complete completes SetOptions after they've been created
-func (o *SetOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	o.cfg, err = envinfo.NewEnvSpecificInfo(o.context)
+func (o *SetOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	o.cfg, err = envinfo.NewEnvSpecificInfo(o.contextFlag)
 	if err != nil {
 		return errors.Wrap(err, "failed to load environment file")
 	}
@@ -79,7 +85,7 @@ func (o *SetOptions) Validate() (err error) {
 }
 
 // Run contains the logic for the command
-func (o *SetOptions) Run(cmd *cobra.Command) (err error) {
+func (o *SetOptions) Run() (err error) {
 	if !o.forceFlag {
 		if isSet := o.cfg.IsSet(o.paramName); isSet {
 			if !ui.Proceed(fmt.Sprintf("%v is already set. Do you want to override it in the environment", o.paramName)) {
@@ -126,7 +132,7 @@ func NewCmdSet(name, fullName string) *cobra.Command {
 	}
 
 	envSetCmd.Flags().BoolVarP(&o.forceFlag, "force", "f", false, "Don't ask for confirmation, set the environment directly")
-	envSetCmd.Flags().StringVar(&o.context, "context", "", "Use given context directory as a source for component settings")
+	envSetCmd.Flags().StringVar(&o.contextFlag, "context", "", "Use given context directory as a source for component settings")
 
 	return envSetCmd
 }

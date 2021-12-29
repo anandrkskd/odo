@@ -2,37 +2,24 @@ package component
 
 import (
 	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 
-	"github.com/openshift/odo/pkg/devfile"
+	"github.com/redhat-developer/odo/pkg/devfile"
 
 	devfilev1 "github.com/devfile/api/v2/pkg/apis/workspaces/v1alpha2"
-	"github.com/openshift/odo/pkg/envinfo"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/util"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/envinfo"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/util"
 
-	componentlabels "github.com/openshift/odo/pkg/component/labels"
-	"github.com/openshift/odo/pkg/devfile/adapters"
-	"github.com/openshift/odo/pkg/devfile/adapters/common"
-	"github.com/openshift/odo/pkg/devfile/adapters/kubernetes"
-	"github.com/openshift/odo/pkg/log"
+	componentlabels "github.com/redhat-developer/odo/pkg/component/labels"
+	"github.com/redhat-developer/odo/pkg/devfile/adapters"
+	"github.com/redhat-developer/odo/pkg/devfile/adapters/common"
+	"github.com/redhat-developer/odo/pkg/devfile/adapters/kubernetes"
+	"github.com/redhat-developer/odo/pkg/log"
 )
-
-// Constants for devfile component
-const (
-	devFile = "devfile.yaml"
-)
-
-// DevfilePath is the devfile path that is used by odo,
-// which means odo can:
-// 1. Directly use the devfile in DevfilePath
-// 2. Download devfile from registry to DevfilePath then use the devfile in DevfilePath
-// 3. Copy user's own devfile (path is specified via --devfile flag) to DevfilePath then use the devfile in DevfilePath
-var DevfilePath = filepath.Join(LocalDirectoryDefaultLocation, devFile)
 
 // DevfilePush has the logic to perform the required actions for a given devfile
 func (po *PushOptions) DevfilePush() error {
@@ -57,7 +44,7 @@ func (po *PushOptions) DevfilePush() error {
 
 	// push is successful, save the runMode used
 	runMode := envinfo.Run
-	if po.debugRun {
+	if po.debugFlag {
 		runMode = envinfo.Debug
 	}
 
@@ -65,7 +52,7 @@ func (po *PushOptions) DevfilePush() error {
 }
 
 func (po *PushOptions) devfilePushInner() (err error) {
-	devObj, err := devfile.ParseFromFile(po.DevfilePath)
+	devObj, err := devfile.ParseAndValidateFromFile(po.DevfilePath)
 	if err != nil {
 		return err
 	}
@@ -78,7 +65,7 @@ func (po *PushOptions) devfilePushInner() (err error) {
 	}
 
 	// Apply ignore information
-	err = genericclioptions.ApplyIgnore(&po.ignores, po.sourcePath)
+	err = genericclioptions.ApplyIgnore(&po.ignoreFlag, po.sourcePath)
 	if err != nil {
 		return errors.Wrap(err, "unable to apply ignore information")
 	}
@@ -89,21 +76,21 @@ func (po *PushOptions) devfilePushInner() (err error) {
 	}
 	platformContext = kc
 
-	devfileHandler, err := adapters.NewComponentAdapter(componentName, po.sourcePath, po.Application, devObj, platformContext)
+	devfileHandler, err := adapters.NewComponentAdapter(componentName, po.sourcePath, po.GetApplication(), devObj, platformContext)
 	if err != nil {
 		return err
 	}
 
 	pushParams := common.PushParameters{
 		Path:            po.sourcePath,
-		IgnoredFiles:    po.ignores,
-		ForceBuild:      po.forceBuild,
-		Show:            po.show,
+		IgnoredFiles:    po.ignoreFlag,
+		ForceBuild:      po.forceBuildFlag,
+		Show:            po.showFlag,
 		EnvSpecificInfo: *po.EnvSpecificInfo,
-		DevfileBuildCmd: strings.ToLower(po.devfileBuildCommand),
-		DevfileRunCmd:   strings.ToLower(po.devfileRunCommand),
-		DevfileDebugCmd: strings.ToLower(po.devfileDebugCommand),
-		Debug:           po.debugRun,
+		DevfileBuildCmd: strings.ToLower(po.buildCommandFlag),
+		DevfileRunCmd:   strings.ToLower(po.runCommandflag),
+		DevfileDebugCmd: strings.ToLower(po.debugCommandFlag),
+		Debug:           po.debugFlag,
 		DebugPort:       po.EnvSpecificInfo.GetDebugPort(),
 	}
 
@@ -129,7 +116,7 @@ func (po *PushOptions) devfilePushInner() (err error) {
 
 // DevfileComponentLog fetch and display log from devfile components
 func (lo LogOptions) DevfileComponentLog() error {
-	devObj, err := devfile.ParseFromFile(lo.devfilePath)
+	devObj, err := devfile.ParseAndValidateFromFile(lo.GetDevfilePath())
 	if err != nil {
 		return err
 	}
@@ -142,14 +129,14 @@ func (lo LogOptions) DevfileComponentLog() error {
 	}
 	platformContext = kc
 
-	devfileHandler, err := adapters.NewComponentAdapter(componentName, lo.componentContext, lo.Application, devObj, platformContext)
+	devfileHandler, err := adapters.NewComponentAdapter(componentName, lo.contextFlag, lo.GetApplication(), devObj, platformContext)
 
 	if err != nil {
 		return err
 	}
 
 	var command devfilev1.Command
-	if lo.debug {
+	if lo.debugFlag {
 		command, err = common.GetDebugCommand(devObj.Data, "")
 		if err != nil {
 			return err
@@ -166,22 +153,22 @@ func (lo LogOptions) DevfileComponentLog() error {
 	}
 
 	// Start or update the component
-	rd, err := devfileHandler.Log(lo.logFollow, command)
+	rd, err := devfileHandler.Log(lo.followFlag, command)
 	if err != nil {
 		log.Errorf(
 			"Failed to log component with name %s.\nError: %v",
 			componentName,
 			err,
 		)
-		os.Exit(1)
+		return err
 	}
 
-	return util.DisplayLog(lo.logFollow, rd, os.Stdout, componentName, -1)
+	return util.DisplayLog(lo.followFlag, rd, os.Stdout, componentName, -1)
 }
 
-// DevfileComponentDelete deletes the devfile component
-func (do *DeleteOptions) DevfileComponentDelete() error {
-	devObj, err := devfile.ParseFromFile(do.devfilePath)
+// DevfileUnDeploy undeploys the devfile kubernetes components
+func (do *DeleteOptions) DevfileUnDeploy() error {
+	devObj, err := devfile.ParseAndValidateFromFile(do.GetDevfilePath())
 	if err != nil {
 		return err
 	}
@@ -189,16 +176,37 @@ func (do *DeleteOptions) DevfileComponentDelete() error {
 	componentName := do.EnvSpecificInfo.GetName()
 
 	kc := kubernetes.KubernetesContext{
-		Namespace: do.namespace,
+		Namespace: do.KClient.GetCurrentNamespace(),
 	}
 
-	labels := componentlabels.GetLabels(componentName, do.EnvSpecificInfo.GetApplication(), false)
-	devfileHandler, err := adapters.NewComponentAdapter(componentName, do.componentContext, do.Application, devObj, kc)
+	devfileHandler, err := adapters.NewComponentAdapter(componentName, do.contextFlag, do.GetApplication(), devObj, kc)
 	if err != nil {
 		return err
 	}
 
-	return devfileHandler.Delete(labels, do.show, do.componentDeleteWaitFlag)
+	return devfileHandler.UnDeploy()
+}
+
+// DevfileComponentDelete deletes the devfile component
+func (do *DeleteOptions) DevfileComponentDelete() error {
+	devObj, err := devfile.ParseAndValidateFromFile(do.GetDevfilePath())
+	if err != nil {
+		return err
+	}
+
+	componentName := do.EnvSpecificInfo.GetName()
+
+	kc := kubernetes.KubernetesContext{
+		Namespace: do.KClient.GetCurrentNamespace(),
+	}
+
+	labels := componentlabels.GetLabels(componentName, do.EnvSpecificInfo.GetApplication(), false)
+	devfileHandler, err := adapters.NewComponentAdapter(componentName, do.contextFlag, do.GetApplication(), devObj, kc)
+	if err != nil {
+		return err
+	}
+
+	return devfileHandler.Delete(labels, do.showLogFlag, do.waitFlag)
 }
 
 // RunTestCommand runs the specific test command in devfile
@@ -211,16 +219,16 @@ func (to *TestOptions) RunTestCommand() error {
 	}
 	platformContext = kc
 
-	devfileHandler, err := adapters.NewComponentAdapter(componentName, to.componentContext, to.Application, to.devObj, platformContext)
+	devfileHandler, err := adapters.NewComponentAdapter(componentName, to.contextFlag, to.GetApplication(), to.devObj, platformContext)
 	if err != nil {
 		return err
 	}
-	return devfileHandler.Test(to.commandName, to.show)
+	return devfileHandler.Test(to.testCommandFlag, to.showLogFlag)
 }
 
 // DevfileComponentExec executes the given user command inside the component
 func (eo *ExecOptions) DevfileComponentExec(command []string) error {
-	devObj, err := devfile.ParseFromFile(eo.devfilePath)
+	devObj, err := devfile.ParseAndValidateFromFile(eo.componentOptions.GetDevfilePath())
 	if err != nil {
 		return err
 	}
@@ -228,10 +236,10 @@ func (eo *ExecOptions) DevfileComponentExec(command []string) error {
 	componentName := eo.componentOptions.EnvSpecificInfo.GetName()
 
 	kc := kubernetes.KubernetesContext{
-		Namespace: eo.namespace,
+		Namespace: eo.componentOptions.KClient.GetCurrentNamespace(),
 	}
 
-	devfileHandler, err := adapters.NewComponentAdapter(componentName, eo.componentContext, eo.componentOptions.Application, devObj, kc)
+	devfileHandler, err := adapters.NewComponentAdapter(componentName, eo.contextFlag, eo.componentOptions.GetApplication(), devObj, kc)
 	if err != nil {
 		return err
 	}

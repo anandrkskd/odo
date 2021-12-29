@@ -5,14 +5,15 @@ import (
 	"os"
 	"text/tabwriter"
 
-	"github.com/openshift/odo/pkg/localConfigProvider"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/odo/cli/component"
-	"github.com/openshift/odo/pkg/odo/util/completion"
-	"github.com/openshift/odo/pkg/storage"
+	"github.com/redhat-developer/odo/pkg/localConfigProvider"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/odo/util/completion"
+	"github.com/redhat-developer/odo/pkg/storage"
 
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 
 	"github.com/spf13/cobra"
@@ -30,9 +31,13 @@ var (
 )
 
 type ListOptions struct {
-	componentContext string
+	// Context
 	*genericclioptions.Context
 
+	// Flags
+	contextFlag string
+
+	// Backend
 	client storage.Client
 }
 
@@ -42,23 +47,18 @@ func NewStorageListOptions() *ListOptions {
 }
 
 // Complete completes ListOptions after they've been created
-func (o *ListOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	o.Context, err = genericclioptions.New(genericclioptions.CreateParameters{
-		Cmd:              cmd,
-		DevfilePath:      component.DevfilePath,
-		ComponentContext: o.componentContext,
-	})
-
+func (o *ListOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	o.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline).NeedDevfile(o.contextFlag))
 	if err != nil {
 		return err
 	}
 
 	o.client = storage.NewClient(storage.ClientOptions{
 		LocalConfigProvider: o.Context.LocalConfigProvider,
-		OCClient:            *o.Context.Client,
+		Client:              o.Context.KClient,
 	})
 
-	return
+	return nil
 }
 
 // Validate validates the ListOptions based on completed values
@@ -66,7 +66,7 @@ func (o *ListOptions) Validate() (err error) {
 	return nil
 }
 
-func (o *ListOptions) Run(cmd *cobra.Command) (err error) {
+func (o *ListOptions) Run() (err error) {
 	storageList, err := o.client.List()
 	if err != nil {
 		return err
@@ -79,14 +79,14 @@ func (o *ListOptions) Run(cmd *cobra.Command) (err error) {
 		if err != nil {
 			return err
 		}
-		if !o.Context.LocalConfigInfo.Exists() && isContainerDisplay(storageList, localContainers) {
+		if isContainerDisplay(storageList, localContainers) {
 			printStorageWithContainer(storageList, o.Context.LocalConfigProvider.GetName())
 		} else {
 			printStorage(storageList, o.Context.LocalConfigProvider.GetName())
 		}
 	}
 
-	return
+	return nil
 }
 
 // printStorage prints the given storageList
@@ -209,7 +209,7 @@ func NewCmdStorageList(name, fullName string) *cobra.Command {
 		},
 	}
 
-	genericclioptions.AddContextFlag(storageListCmd, &o.componentContext)
+	odoutil.AddContextFlag(storageListCmd, &o.contextFlag)
 	completion.RegisterCommandFlagHandler(storageListCmd, "context", completion.FileCompletionHandler)
 
 	return storageListCmd

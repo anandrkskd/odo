@@ -21,7 +21,7 @@ Version:        %{odo_version}
 Release:        %{odo_release}%{?dist}
 Summary:        %{product_name} client odo CLI binary
 License:        ASL 2.0
-URL:            https://github.com/openshift/odo/tree/%{odo_cli_version}
+URL:            https://github.com/redhat-developer/odo/tree/%{odo_cli_version}
 
 Source0:        %{source_tar}
 BuildRequires:  gcc
@@ -38,9 +38,9 @@ odo is a fast, iterative, and straightforward CLI tool for developers who write,
 %build
 export GITCOMMIT="%{git_commit}"
 mkdir -p %{gopath}/src/github.com/openshift
-ln -s "$(pwd)" %{gopath}/src/github.com/openshift/odo
+ln -s "$(pwd)" %{gopath}/src/github.com/redhat-developer/odo
 export GOPATH=%{gopath}
-cd %{gopath}/src/github.com/openshift/odo
+cd %{gopath}/src/github.com/redhat-developer/odo
 go mod edit -go=%{golang_version}
 %ifarch x86_64
 # go test -race is not supported on all arches
@@ -48,7 +48,7 @@ GOFLAGS='-mod=vendor' make test
 %endif
 make prepare-release
 echo "%{odo_version}" > dist/release/VERSION
-unlink %{gopath}/src/github.com/openshift/odo
+unlink %{gopath}/src/github.com/redhat-developer/odo
 
 %install
 mkdir -p %{buildroot}/%{_bindir}
@@ -60,6 +60,7 @@ install -p -m 755 dist/release/odo-linux-arm64 %{buildroot}%{_datadir}/%{name}-r
 install -p -m 755 dist/release/odo-linux-ppc64le %{buildroot}%{_datadir}/%{name}-redistributable/odo-linux-ppc64le
 install -p -m 755 dist/release/odo-linux-s390x %{buildroot}%{_datadir}/%{name}-redistributable/odo-linux-s390x
 install -p -m 755 dist/release/odo-darwin-amd64 %{buildroot}%{_datadir}/%{name}-redistributable/odo-darwin-amd64
+install -p -m 755 dist/release/odo-darwin-arm64 %{buildroot}%{_datadir}/%{name}-redistributable/odo-darwin-arm64
 install -p -m 755 dist/release/odo-windows-amd64.exe %{buildroot}%{_datadir}/%{name}-redistributable/odo-windows-amd64.exe
 cp -avrf dist/release/odo*.tar.gz %{buildroot}%{_datadir}/%{name}-redistributable
 cp -avrf dist/release/odo*.zip %{buildroot}%{_datadir}/%{name}-redistributable
@@ -93,6 +94,8 @@ Obsoletes:      %{package_name}-redistributable <= %{odo_version}
 %{_datadir}/%{name}-redistributable/odo-linux-s390x.tar.gz
 %{_datadir}/%{name}-redistributable/odo-darwin-amd64
 %{_datadir}/%{name}-redistributable/odo-darwin-amd64.tar.gz
+%{_datadir}/%{name}-redistributable/odo-darwin-arm64
+%{_datadir}/%{name}-redistributable/odo-darwin-arm64.tar.gz
 %{_datadir}/%{name}-redistributable/odo-windows-amd64.exe
 %{_datadir}/%{name}-redistributable/odo-windows-amd64.exe.zip
 %{_datadir}/%{name}-redistributable/SHA256_SUM

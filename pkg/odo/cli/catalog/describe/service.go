@@ -3,8 +3,8 @@ package describe
 import (
 	"fmt"
 
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/service"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
 	"github.com/spf13/cobra"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 )
@@ -24,11 +24,14 @@ var (
 
 // DescribeServiceOptions encapsulates the options for the odo catalog describe service command
 type DescribeServiceOptions struct {
-	// generic context options common to all commands
+	// Context
 	*genericclioptions.Context
 
-	backend   CatalogProviderBackend
-	isExample bool
+	// Flags
+	exampleFlag bool
+
+	// Service backend
+	backend CatalogProviderBackend
 }
 
 // NewDescribeServiceOptions creates a new DescribeServiceOptions instance
@@ -37,19 +40,15 @@ func NewDescribeServiceOptions() *DescribeServiceOptions {
 }
 
 // Complete completes DescribeServiceOptions after they've been created
-func (o *DescribeServiceOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	o.Context, err = genericclioptions.NewContext(cmd, true)
+func (o *DescribeServiceOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	o.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline))
 	if err != nil {
 		return err
 	}
 
-	// if the argument contains "/" then we assume the user wants to describe a CRD.
-	if _, _, err := service.SplitServiceKindName(args[0]); err == nil {
-		o.backend = NewOperatorBackend()
-	} else {
-		return fmt.Errorf("no deployable operators found")
-	}
-
+	//we initialize operator backend regardless of if we can split name or not. Decision
+	//to describe crs or not will be taken later
+	o.backend = NewOperatorBackend()
 	return o.backend.CompleteDescribeService(o, args)
 }
 
@@ -60,7 +59,7 @@ func (o *DescribeServiceOptions) Validate() (err error) {
 }
 
 // Run contains the logic for the command associated with DescribeServiceOptions
-func (o *DescribeServiceOptions) Run(cmd *cobra.Command) (err error) {
+func (o *DescribeServiceOptions) Run() (err error) {
 	return o.backend.RunDescribeService(o)
 }
 
@@ -79,7 +78,7 @@ func NewCmdCatalogDescribeService(name, fullName string) *cobra.Command {
 		},
 	}
 
-	command.Flags().BoolVarP(&o.isExample, "example", "e", false, "Show an example of the service")
+	command.Flags().BoolVarP(&o.exampleFlag, "example", "e", false, "Show an example of the service")
 
 	return command
 }

@@ -3,10 +3,12 @@ package component
 import (
 	"fmt"
 
-	"github.com/openshift/odo/pkg/log"
-	appCmd "github.com/openshift/odo/pkg/odo/cli/application"
-	"github.com/openshift/odo/pkg/odo/cli/project"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/log"
+	appCmd "github.com/redhat-developer/odo/pkg/odo/cli/application"
+	"github.com/redhat-developer/odo/pkg/odo/cli/project"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
 	"github.com/spf13/cobra"
 	"k8s.io/klog"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
@@ -21,10 +23,14 @@ var getExample = ktemplates.Examples(`  # Get the currently active component
 
 // GetOptions encapsulates component get options
 type GetOptions struct {
-	componentShortFlag bool
-	componentName      string
-	componentContext   string
+	// Context
 	*genericclioptions.Context
+
+	// Flags
+	shortFlag   bool
+	contextFlag string
+
+	componentName string
 }
 
 // NewGetOptions returns new instance of GetOptions
@@ -33,12 +39,15 @@ func NewGetOptions() *GetOptions {
 }
 
 // Complete completes get args
-func (gto *GetOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	gto.Context, err = genericclioptions.NewContext(cmd)
+func (gto *GetOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	gto.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline))
 	if err != nil {
 		return err
 	}
-	gto.componentName = gto.Context.ComponentAllowingEmpty(true)
+	gto.componentName, err = gto.Context.ComponentAllowingEmpty(true)
+	if err != nil {
+		return err
+	}
 	return
 }
 
@@ -48,10 +57,10 @@ func (gto *GetOptions) Validate() (err error) {
 }
 
 // Run has the logic to perform the required actions as part of command
-func (gto *GetOptions) Run(cmd *cobra.Command) (err error) {
+func (gto *GetOptions) Run() (err error) {
 	klog.V(4).Infof("component get called")
 
-	if gto.componentShortFlag {
+	if gto.shortFlag {
 		fmt.Print(gto.componentName)
 	} else {
 		if gto.componentName == "" {
@@ -78,13 +87,13 @@ func NewCmdGet(name, fullName string) *cobra.Command {
 		},
 	}
 
-	componentGetCmd.Flags().BoolVarP(&o.componentShortFlag, "short", "q", false, "If true, display only the component name")
+	componentGetCmd.Flags().BoolVarP(&o.shortFlag, "short", "q", false, "If true, display only the component name")
 
 	// Hide component get, as we only use this command for autocompletion
 	componentGetCmd.Hidden = true
 
 	// add --context flag
-	genericclioptions.AddContextFlag(componentGetCmd, &o.componentContext)
+	odoutil.AddContextFlag(componentGetCmd, &o.contextFlag)
 
 	//Adding `--project` flag
 	project.AddProjectFlag(componentGetCmd)

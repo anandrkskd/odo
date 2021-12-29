@@ -4,8 +4,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	odoutil "github.com/openshift/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -19,6 +20,7 @@ var example = templates.Examples(`  # Logout
 
 // LogoutOptions encapsulates the options for the odo logout command
 type LogoutOptions struct {
+	// Context
 	*genericclioptions.Context
 }
 
@@ -28,8 +30,8 @@ func NewLogoutOptions() *LogoutOptions {
 }
 
 // Complete completes LogoutOptions after they've been created
-func (o *LogoutOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	o.Context, err = genericclioptions.NewContext(cmd)
+func (o *LogoutOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	o.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline))
 	return
 }
 
@@ -39,8 +41,8 @@ func (o *LogoutOptions) Validate() (err error) {
 }
 
 // Run contains the logic for the odo logout command
-func (o *LogoutOptions) Run(cmd *cobra.Command) (err error) {
-	return o.Client.RunLogout(os.Stdout)
+func (o *LogoutOptions) Run() (err error) {
+	return o.KClient.RunLogout(os.Stdout)
 }
 
 // NewCmdLogout implements the logout odo command

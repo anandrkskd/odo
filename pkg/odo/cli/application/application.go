@@ -3,15 +3,14 @@ package application
 import (
 	"fmt"
 
-	applabels "github.com/openshift/odo/pkg/application/labels"
-	"github.com/openshift/odo/pkg/component"
-	"github.com/openshift/odo/pkg/kclient"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/occlient"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	odoutil "github.com/openshift/odo/pkg/odo/util"
-	"github.com/openshift/odo/pkg/odo/util/completion"
 	"github.com/pkg/errors"
+	applabels "github.com/redhat-developer/odo/pkg/application/labels"
+	"github.com/redhat-developer/odo/pkg/component"
+	"github.com/redhat-developer/odo/pkg/kclient"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/odo/util"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/odo/util/completion"
 	"github.com/spf13/cobra"
 )
 
@@ -48,17 +47,17 @@ func NewCmdApplication(name, fullName string) *cobra.Command {
 // AddApplicationFlag adds a `app` flag to the given cobra command
 // Also adds a completion handler to the flag
 func AddApplicationFlag(cmd *cobra.Command) {
-	cmd.Flags().String(genericclioptions.ApplicationFlagName, "", "Application, defaults to active application")
+	cmd.Flags().String(util.ApplicationFlagName, "", "Application, defaults to active application")
 	completion.RegisterCommandFlagHandler(cmd, "app", completion.AppCompletionHandler)
 }
 
 // printAppInfo will print things which will be deleted
-func printAppInfo(client *occlient.Client, kClient kclient.ClientInterface, appName string, projectName string) error {
+func printAppInfo(client kclient.ClientInterface, kClient kclient.ClientInterface, appName string, projectName string) error {
 	var selector string
 	if appName != "" {
 		selector = applabels.GetSelector(appName)
 	}
-	componentList, err := component.List(client, selector, nil)
+	componentList, err := component.List(client, selector)
 	if err != nil {
 		return errors.Wrap(err, "failed to get Component list")
 	}

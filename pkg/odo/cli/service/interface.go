@@ -1,14 +1,13 @@
 package service
 
 import (
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/spf13/cobra"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
 )
 
 // ServiceProviderBackend is implemented by the backends supported by odo
 // It is used in "odo service create" and "odo service delete"
 type ServiceProviderBackend interface {
-	CompleteServiceCreate(options *CreateOptions, cmd *cobra.Command, args []string) error
+	CompleteServiceCreate(options *CreateOptions, args []string) error
 	ValidateServiceCreate(options *CreateOptions) error
 	RunServiceCreate(options *CreateOptions) error
 

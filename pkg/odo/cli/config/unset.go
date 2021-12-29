@@ -2,14 +2,17 @@ package config
 
 import (
 	"fmt"
-	"github.com/openshift/odo/pkg/util"
 	"strings"
 
-	"github.com/openshift/odo/pkg/config"
-	"github.com/openshift/odo/pkg/log"
-	clicomponent "github.com/openshift/odo/pkg/odo/cli/component"
-	"github.com/openshift/odo/pkg/odo/cli/ui"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/util"
+
+	"github.com/redhat-developer/odo/pkg/config"
+	"github.com/redhat-developer/odo/pkg/log"
+	clicomponent "github.com/redhat-developer/odo/pkg/odo/cli/component"
+	"github.com/redhat-developer/odo/pkg/odo/cli/ui"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
 	"github.com/spf13/cobra"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 )
@@ -19,25 +22,7 @@ const unsetCommandName = "unset"
 var (
 	unsetLongDesc = ktemplates.LongDesc(`Unset an individual value in the devfile or odo configuration file.
 %[1]s
-%[2]s
 `)
-	unsetExample = ktemplates.Examples(`
-   # Unset a configuration value in the local config
-   %[1]s %[2]s
-   %[1]s %[3]s
-   %[1]s %[4]s
-   %[1]s %[5]s
-   %[1]s %[6]s
-   %[1]s %[7]s
-   %[1]s %[8]s
-   %[1]s %[9]s
-   %[1]s %[10]s
-   %[1]s %[11]s
-
-   # Unset a env variable in the local config
-    %[1]s --env KAFKA_HOST --env KAFKA_PORT
-	`)
-
 	devfileUnsetExample = ktemplates.Examples(`
 	# Unset a configuration value in the devfile
 	%[1]s %[2]s 
@@ -51,12 +36,16 @@ var (
 
 // UnsetOptions encapsulates the options for the command
 type UnsetOptions struct {
+	// Push context
 	*clicomponent.PushOptions
-	paramName       string
-	configForceFlag bool
-	envArray        []string
-	now             bool
-	IsDevfile       bool
+
+	// Parameters
+	paramName string
+
+	// Flags
+	forceFlag    bool
+	envArrayFlag []string
+	nowFlag      bool
 }
 
 // NewUnsetOptions creates a new UnsetOptions instance
@@ -65,38 +54,27 @@ func NewUnsetOptions() *UnsetOptions {
 }
 
 // Complete completes UnsetOptions after they've been created
-func (o *UnsetOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	checkRouteAvailability := false
-	if o.now {
-		checkRouteAvailability = true
+func (o *UnsetOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	params := genericclioptions.NewCreateParameters(cmdline).NeedDevfile(o.GetComponentContext())
+	if o.nowFlag {
+		params.CreateAppIfNeeded().RequireRouteAvailability()
 	}
-
-	o.Context, err = genericclioptions.New(genericclioptions.CreateParameters{
-		Cmd:                    cmd,
-		DevfilePath:            "",
-		ComponentContext:       o.GetComponentContext(),
-		IsNow:                  o.now,
-		CheckRouteAvailability: checkRouteAvailability,
-	})
+	o.Context, err = genericclioptions.New(params)
 	if err != nil {
 		if err1 := util.IsInvalidKubeConfigError(err); err1 != nil {
 			return err1
 		}
 		return err
 	}
-	if o.Context.EnvSpecificInfo != nil {
-		o.IsDevfile = true
-		o.DevfilePath = o.Context.EnvSpecificInfo.GetDevfilePath()
-		o.EnvSpecificInfo = o.Context.EnvSpecificInfo
-	} else {
-		o.IsDevfile = false
-	}
 
-	if o.envArray == nil {
+	o.DevfilePath = o.Context.EnvSpecificInfo.GetDevfilePath()
+	o.EnvSpecificInfo = o.Context.EnvSpecificInfo
+
+	if o.envArrayFlag == nil {
 		o.paramName = args[0]
 	}
 
-	if o.now {
+	if o.nowFlag {
 		prjName := o.Context.LocalConfigProvider.GetNamespace()
 		o.ResolveSrcAndConfigFlags()
 		err = o.ResolveProject(prjName)
@@ -105,114 +83,44 @@ func (o *UnsetOptions) Complete(name string, cmd *cobra.Command, args []string) 
 		}
 	}
 
-	return
+	return nil
 }
 
 // Validate validates the UnsetOptions based on completed values
-func (o *UnsetOptions) Validate() (err error) {
+func (o *UnsetOptions) Validate() error {
 	if !o.Context.LocalConfigProvider.Exists() {
 		return fmt.Errorf("the directory doesn't contain a component. Use 'odo create' to create a component")
 	}
-	if !o.IsDevfile && o.now {
-		err = o.ValidateComponentCreate()
-		if err != nil {
-			return err
-		}
-	}
-	return
-}
-
-// DevfileRun is ran when the context detects a devfile locally
-func (o *UnsetOptions) DevfileRun() (err error) {
-	if o.envArray != nil {
-
-		if err := o.EnvSpecificInfo.GetDevfileObj().RemoveEnvVars(o.envArray); err != nil {
-			return err
-		}
-		log.Success("Environment variables were successfully updated")
-		if o.now {
-			return o.DevfilePush()
-		}
-		log.Italic("\nRun `odo push` command to apply changes to the cluster")
-		return err
-	}
-	if isSet := config.IsSetInDevfile(o.EnvSpecificInfo.GetDevfileObj(), o.paramName); isSet {
-		if !o.configForceFlag && !ui.Proceed(fmt.Sprintf("Do you want to unset %s in the devfile", o.paramName)) {
-			fmt.Println("Aborted by the user.")
-			return nil
-		}
-		err = config.DeleteDevfileConfiguration(o.EnvSpecificInfo.GetDevfileObj(), strings.ToLower(o.paramName))
-		log.Success("Devfile was successfully updated.")
-		if o.now {
-			return o.DevfilePush()
-		}
-		return err
-	}
-	return fmt.Errorf("config already unset, cannot unset a configuration which is not set")
+	return nil
 }
 
 // Run contains the logic for the command
-func (o *UnsetOptions) Run(cmd *cobra.Command) (err error) {
+func (o *UnsetOptions) Run() error {
+	if o.envArrayFlag != nil {
 
-	if o.IsDevfile {
-		return o.DevfileRun()
-	}
-
-	// env variables have been provided
-	if o.envArray != nil {
-
-		envList := o.LocalConfigInfo.GetEnvVars()
-		newEnvList, err := config.RemoveEnvVarsFromList(envList, o.envArray)
-		if err != nil {
+		if err := o.EnvSpecificInfo.GetDevfileObj().RemoveEnvVars(o.envArrayFlag); err != nil {
 			return err
 		}
-
-		if err = o.LocalConfigInfo.SetEnvVars(newEnvList); err != nil {
-			return err
-		}
-
 		log.Success("Environment variables were successfully updated")
-		if o.now {
-			err = o.Push()
-			if err != nil {
-				return fmt.Errorf("failed to push changes %w", err)
-			}
-		} else {
-			log.Italic("\nRun `odo push --config` command to apply changes to the cluster")
+		if o.nowFlag {
+			return o.DevfilePush()
 		}
+		log.Italic("\nRun `odo push` command to apply changes to the cluster")
 		return nil
 	}
-
-	if isSet := o.LocalConfigInfo.IsSet(o.paramName); isSet {
-		if !o.configForceFlag && !ui.Proceed(fmt.Sprintf("Do you want to unset %s in the config", o.paramName)) {
+	if isSet := config.IsSetInDevfile(o.EnvSpecificInfo.GetDevfileObj(), o.paramName); isSet {
+		if !o.forceFlag && !ui.Proceed(fmt.Sprintf("Do you want to unset %s in the devfile", o.paramName)) {
 			fmt.Println("Aborted by the user.")
 			return nil
 		}
-		err = o.LocalConfigInfo.DeleteConfiguration(strings.ToLower(o.paramName))
-		if err != nil {
-			return err
+		err := config.DeleteDevfileConfiguration(o.EnvSpecificInfo.GetDevfileObj(), strings.ToLower(o.paramName))
+		log.Success("Devfile was successfully updated.")
+		if o.nowFlag {
+			return o.DevfilePush()
 		}
-
-		log.Success("Local config was successfully updated.")
-		if o.now {
-			err = o.Push()
-			if err != nil {
-				return fmt.Errorf("failed to push changes %w", err)
-			}
-		} else {
-			log.Italic("\nRun `odo push --config` command to apply changes to the cluster")
-		}
-		return nil
+		return err
 	}
 	return fmt.Errorf("config already unset, cannot unset a configuration which is not set")
-
-}
-
-func getUnSetExampleString(fullName string) string {
-	s2iExample := fmt.Sprintf(fmt.Sprint("\n", unsetExample), fullName, config.Type,
-		config.Name, config.MinMemory, config.MaxMemory, config.Memory, config.DebugPort, config.Ignore, config.MinCPU, config.MaxCPU, config.CPU, config.Ports)
-	devfileExample := fmt.Sprintf("\n"+devfileUnsetExample, fullName, config.Name, config.Ports, config.Memory)
-	return devfileExample + "\n" + s2iExample
 }
 
 // NewCmdUnset implements the config unset odo command
@@ -221,10 +129,10 @@ func NewCmdUnset(name, fullName string) *cobra.Command {
 	configurationUnsetCmd := &cobra.Command{
 		Use:     name,
 		Short:   "Unset a value in odo config file",
-		Long:    fmt.Sprintf(unsetLongDesc, config.FormatDevfileSupportedParameters(), config.FormatLocallySupportedParameters()),
-		Example: getUnSetExampleString(fullName),
+		Long:    fmt.Sprintf(unsetLongDesc, config.FormatDevfileSupportedParameters()),
+		Example: fmt.Sprintf("\n"+devfileUnsetExample, fullName, config.Name, config.Ports, config.Memory),
 		Args: func(cmd *cobra.Command, args []string) error {
-			if o.envArray != nil {
+			if o.envArrayFlag != nil {
 				// no args are needed
 				if len(args) > 0 {
 					return fmt.Errorf("expected 0 args")
@@ -244,9 +152,9 @@ func NewCmdUnset(name, fullName string) *cobra.Command {
 			genericclioptions.GenericRun(o, cmd, args)
 		},
 	}
-	configurationUnsetCmd.Flags().BoolVarP(&o.configForceFlag, "force", "f", false, "Don't ask for confirmation, unsetting the config directly")
-	configurationUnsetCmd.Flags().StringSliceVarP(&o.envArray, "env", "e", nil, "Unset the environment variables in config")
+	configurationUnsetCmd.Flags().BoolVarP(&o.forceFlag, "force", "f", false, "Don't ask for confirmation, unsetting the config directly")
+	configurationUnsetCmd.Flags().StringSliceVarP(&o.envArrayFlag, "env", "e", nil, "Unset the environment variables in config")
 	o.AddContextFlag(configurationUnsetCmd)
-	genericclioptions.AddNowFlag(configurationUnsetCmd, &o.now)
+	odoutil.AddNowFlag(configurationUnsetCmd, &o.nowFlag)
 	return configurationUnsetCmd
 }

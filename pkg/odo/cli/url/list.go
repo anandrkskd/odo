@@ -6,15 +6,15 @@ import (
 	"os"
 	"text/tabwriter"
 
-	"github.com/openshift/odo/pkg/localConfigProvider"
-	clicomponent "github.com/openshift/odo/pkg/odo/cli/component"
-	odoutil "github.com/openshift/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/localConfigProvider"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
 
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/odo/util/completion"
-	"github.com/openshift/odo/pkg/url"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/odo/util/completion"
+	"github.com/redhat-developer/odo/pkg/url"
 	"github.com/spf13/cobra"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 )
@@ -31,8 +31,13 @@ var (
 
 // ListOptions encapsulates the options for the odo url list command
 type ListOptions struct {
-	componentContext string
+	// Context
 	*genericclioptions.Context
+
+	// Flags
+	contextFlag string
+
+	// Backend
 	client url.Client
 }
 
@@ -42,37 +47,32 @@ func NewURLListOptions() *ListOptions {
 }
 
 // Complete completes ListOptions after they've been Listed
-func (o *ListOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	o.Context, err = genericclioptions.New(genericclioptions.CreateParameters{
-		Cmd:              cmd,
-		DevfilePath:      clicomponent.DevfilePath,
-		ComponentContext: o.componentContext,
-	})
-
+func (o *ListOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	o.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline).NeedDevfile(o.contextFlag))
 	if err != nil {
 		return err
 	}
 
-	routeSupported, err := o.Context.Client.IsRouteSupported()
+	routeSupported, err := o.Context.KClient.IsRouteSupported()
 	if err != nil {
 		return err
 	}
 
 	o.client = url.NewClient(url.ClientOptions{
 		LocalConfigProvider: o.Context.LocalConfigProvider,
-		OCClient:            *o.Context.Client,
+		Client:              o.Context.KClient,
 		IsRouteSupported:    routeSupported,
 	})
-	return
+	return nil
 }
 
 // Validate validates the ListOptions based on completed values
 func (o *ListOptions) Validate() (err error) {
-	return odoutil.CheckOutputFlag(o.OutputFlag)
+	return odoutil.CheckOutputFlag(o.GetOutputFlag())
 }
 
 // Run contains the logic for the odo url list command
-func (o *ListOptions) Run(cmd *cobra.Command) (err error) {
+func (o *ListOptions) Run() (err error) {
 	componentName := o.Context.LocalConfigProvider.GetName()
 	urls, err := o.client.List()
 	if err != nil {
@@ -81,8 +81,7 @@ func (o *ListOptions) Run(cmd *cobra.Command) (err error) {
 	if log.IsJSON() {
 		machineoutput.OutputSuccess(urls)
 	} else {
-		isS2i := o.Context.LocalConfigInfo.Exists()
-		err = HumanReadableOutput(os.Stdout, urls, componentName, isS2i)
+		err = HumanReadableOutput(os.Stdout, urls, componentName)
 		if err != nil {
 			return err
 		}
@@ -92,7 +91,7 @@ func (o *ListOptions) Run(cmd *cobra.Command) (err error) {
 		}
 	}
 
-	return
+	return nil
 }
 
 // NewCmdURLList implements the odo url list command.
@@ -109,14 +108,14 @@ func NewCmdURLList(name, fullName string) *cobra.Command {
 			genericclioptions.GenericRun(o, cmd, args)
 		},
 	}
-	genericclioptions.AddContextFlag(urlListCmd, &o.componentContext)
+	odoutil.AddContextFlag(urlListCmd, &o.contextFlag)
 	completion.RegisterCommandFlagHandler(urlListCmd, "context", completion.FileCompletionHandler)
 
 	return urlListCmd
 }
 
 // HumanReadableOutput outputs the list of projects in a human readable format
-func HumanReadableOutput(w io.Writer, urls url.URLList, componentName string, isS2i bool) error {
+func HumanReadableOutput(w io.Writer, urls url.URLList, componentName string) error {
 	if len(urls.Items) == 0 {
 		return fmt.Errorf("no URLs found for component %v. Refer `odo url create -h` to add one", componentName)
 	}
@@ -132,11 +131,11 @@ func HumanReadableOutput(w io.Writer, urls url.URLList, componentName string, is
 			if u.Status.State == url.StateTypeNotPushed {
 				urlStr = "<provided by cluster>"
 			} else {
-				urlStr = url.GetURLString(u.Spec.Protocol, u.Spec.Host, "", isS2i)
+				urlStr = url.GetURLString(u.Spec.Protocol, u.Spec.Host, "")
 			}
 			fmt.Fprintln(tabWriterURL, u.Name, "\t", u.Status.State, "\t", urlStr, "\t", u.Spec.Port, "\t", u.Spec.Secure, "\t", u.Spec.Kind)
 		} else {
-			fmt.Fprintln(tabWriterURL, u.Name, "\t", u.Status.State, "\t", url.GetURLString(u.Spec.Protocol, "", u.Spec.Host, false), "\t", u.Spec.Port, "\t", u.Spec.Secure, "\t", u.Spec.Kind)
+			fmt.Fprintln(tabWriterURL, u.Name, "\t", u.Status.State, "\t", url.GetURLString(u.Spec.Protocol, "", u.Spec.Host), "\t", u.Spec.Port, "\t", u.Spec.Secure, "\t", u.Spec.Kind)
 		}
 	}
 	tabWriterURL.Flush()

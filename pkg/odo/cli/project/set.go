@@ -3,10 +3,13 @@ package project
 import (
 	"fmt"
 
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/project"
-	scontext "github.com/openshift/odo/pkg/segment/context"
+	odoerrors "github.com/redhat-developer/odo/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/project"
+	"github.com/redhat-developer/odo/pkg/segment/context"
+	kerrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/spf13/cobra"
 
@@ -30,15 +33,14 @@ var (
 
 // ProjectSetOptions encapsulates the options for the odo project set command
 type ProjectSetOptions struct {
+	// Context
+	*genericclioptions.Context
 
-	// if supplied then only print the project name
-	projectShortFlag bool
-
-	// the name of the project that needs to be set as active
+	// Parameters
 	projectName string
 
-	// generic context options common to all commands
-	*genericclioptions.Context
+	// Flags
+	shortFlag bool
 }
 
 // NewProjectSetOptions creates a ProjectSetOptions instance
@@ -47,36 +49,40 @@ func NewProjectSetOptions() *ProjectSetOptions {
 }
 
 // Complete completes ProjectSetOptions after they've been created
-func (pso *ProjectSetOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	pso.Context, err = genericclioptions.NewContext(cmd)
+func (pso *ProjectSetOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
 	pso.projectName = args[0]
-
-	return
+	pso.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline))
+	if err != nil {
+		return err
+	}
+	if context.GetTelemetryStatus(cmdline.Context()) {
+		context.SetClusterType(cmdline.Context(), pso.KClient)
+	}
+	return nil
 }
 
 // Validate validates the parameters of the ProjectSetOptions
 func (pso *ProjectSetOptions) Validate() (err error) {
 
-	exists, err := project.Exists(pso.Context, pso.projectName)
-
+	exists, err := project.Exists(pso.Context.KClient, pso.projectName)
+	if kerrors.IsForbidden(err) {
+		return &odoerrors.Unauthorized{}
+	}
 	if !exists {
 		return fmt.Errorf("The project %s does not exist", pso.projectName)
 	}
 
-	return
+	return nil
 }
 
 // Run runs the project set command
-func (pso *ProjectSetOptions) Run(cmd *cobra.Command) (err error) {
-	if scontext.GetTelemetryStatus(cmd.Context()) {
-		scontext.SetClusterType(cmd.Context(), pso.Client)
-	}
-	current := pso.Project
-	err = project.SetCurrent(pso.Context, pso.projectName)
+func (pso *ProjectSetOptions) Run() (err error) {
+	current := pso.GetProject()
+	err = project.SetCurrent(pso.Context.KClient, pso.projectName)
 	if err != nil {
 		return err
 	}
-	if pso.projectShortFlag {
+	if pso.shortFlag {
 		fmt.Print(pso.projectName)
 	} else {
 		if current == pso.projectName {
@@ -85,7 +91,7 @@ func (pso *ProjectSetOptions) Run(cmd *cobra.Command) (err error) {
 			log.Infof("Switched to project : %v", pso.projectName)
 		}
 	}
-	return
+	return nil
 }
 
 // NewCmdProjectSet creates the project set command
@@ -103,7 +109,7 @@ func NewCmdProjectSet(name, fullName string) *cobra.Command {
 		},
 	}
 
-	projectSetCmd.Flags().BoolVarP(&o.projectShortFlag, "short", "q", false, "If true, display only the project name")
+	projectSetCmd.Flags().BoolVarP(&o.shortFlag, "short", "q", false, "If true, display only the project name")
 
 	return projectSetCmd
 }

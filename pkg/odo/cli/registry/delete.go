@@ -11,10 +11,11 @@ import (
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 
 	// odo packages
-	registryUtil "github.com/openshift/odo/pkg/odo/cli/registry/util"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/preference"
-	"github.com/openshift/odo/pkg/util"
+	registryUtil "github.com/redhat-developer/odo/pkg/odo/cli/registry/util"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/preference"
+	"github.com/redhat-developer/odo/pkg/util"
 )
 
 const deleteCommandName = "delete"
@@ -30,11 +31,15 @@ var (
 
 // DeleteOptions encapsulates the options for the "odo registry delete" command
 type DeleteOptions struct {
-	operation    string
+	// Parameters
 	registryName string
-	registryURL  string
-	user         string
-	forceFlag    bool
+
+	// Flags
+	forceFlag bool
+
+	operation   string
+	registryURL string
+	user        string
 }
 
 // NewDeleteOptions creates a new DeleteOptions instance
@@ -43,23 +48,25 @@ func NewDeleteOptions() *DeleteOptions {
 }
 
 // Complete completes DeleteOptions after they've been created
-func (o *DeleteOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
+func (o *DeleteOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
 	o.operation = "delete"
 	o.registryName = args[0]
 	o.registryURL = ""
 	o.user = "default"
-	return
+	return nil
 }
 
 // Validate validates the DeleteOptions based on completed values
 func (o *DeleteOptions) Validate() (err error) {
-	return
+	return nil
 }
 
 // Run contains the logic for "odo registry delete" command
-func (o *DeleteOptions) Run(cmd *cobra.Command) (err error) {
-	isSecure := registryUtil.IsSecure(o.registryName)
-
+func (o *DeleteOptions) Run() (err error) {
+	isSecure, err := registryUtil.IsSecure(o.registryName)
+	if err != nil {
+		return err
+	}
 	cfg, err := preference.New()
 	if err != nil {
 		return errors.Wrap(err, "unable to delete registry")

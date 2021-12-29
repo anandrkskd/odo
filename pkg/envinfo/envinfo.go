@@ -9,13 +9,14 @@ import (
 
 	"github.com/devfile/library/pkg/devfile/parser"
 	"github.com/devfile/library/pkg/devfile/parser/data/v2/common"
-	"github.com/openshift/odo/pkg/localConfigProvider"
-	"github.com/openshift/odo/pkg/testingutil/filesystem"
+	"github.com/redhat-developer/odo/pkg/devfile/location"
+	"github.com/redhat-developer/odo/pkg/localConfigProvider"
+	"github.com/redhat-developer/odo/pkg/testingutil/filesystem"
 
 	"github.com/pkg/errors"
 	"k8s.io/klog"
 
-	"github.com/openshift/odo/pkg/util"
+	"github.com/redhat-developer/odo/pkg/util"
 )
 
 type RUNMode string
@@ -79,7 +80,7 @@ func getEnvInfoFile(envDir string) (string, string, error) {
 		}
 	}
 
-	return filepath.Join(envDir, ".odo", "env", envInfoFileName), filepath.Join(envDir, "devfile.yaml"), nil
+	return filepath.Join(envDir, ".odo", "env", envInfoFileName), location.DevfileLocation(envDir), nil
 }
 
 // New returns the EnvSpecificInfo
@@ -89,7 +90,7 @@ func New() (*EnvSpecificInfo, error) {
 
 // NewEnvSpecificInfo retrieves the environment file. If it does not exist, it returns *blank*
 func NewEnvSpecificInfo(envDir string) (*EnvSpecificInfo, error) {
-	return newEnvSpecificInfo(envDir, filesystem.DefaultFs{})
+	return newEnvSpecificInfo(envDir, filesystem.Get())
 }
 
 // newEnvSpecificInfo retrieves the env.yaml file, if it does not exist, we return a *BLANK* environment file.
@@ -148,8 +149,8 @@ func newProxyEnvInfo() proxyEnvInfo {
 // SetConfiguration sets the environment specific info such as the Cluster Host, Name, etc.
 // we then **write** this data to the environment yaml file (see envInfoFileName const)
 func (esi *EnvSpecificInfo) SetConfiguration(parameter string, value interface{}) (err error) {
-	if parameter, ok := asLocallySupportedParameter(parameter); ok {
-		switch parameter {
+	if p, ok := asLocallySupportedParameter(parameter); ok {
+		switch p {
 		case "name":
 			val := value.(string)
 			esi.componentSettings.Name = val
@@ -236,13 +237,9 @@ func (esi *EnvSpecificInfo) DeleteConfiguration(parameter string) error {
 		}
 	}
 
-	if parameter, ok := asLocallySupportedParameter(parameter); ok {
-
-		switch parameter {
-		default:
-			if err := util.DeleteConfiguration(&esi.componentSettings, parameter); err != nil {
-				return err
-			}
+	if p, ok := asLocallySupportedParameter(parameter); ok {
+		if err := util.DeleteConfiguration(&esi.componentSettings, p); err != nil {
+			return err
 		}
 		return esi.writeToFile()
 	}

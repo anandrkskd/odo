@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openshift/odo/pkg/envinfo"
-	"github.com/openshift/odo/pkg/testingutil"
-	"github.com/openshift/odo/tests/helper"
+	"github.com/redhat-developer/odo/pkg/envinfo"
+	"github.com/redhat-developer/odo/pkg/testingutil"
+	"github.com/redhat-developer/odo/tests/helper"
 
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
@@ -40,10 +40,8 @@ var _ = Describe("odo devfile debug command serial tests", func() {
 		helper.MakeDir(projectDirPath)
 		helper.Chdir(projectDirPath)
 
-		helper.Cmd("odo", "create", "nodejs", "--project", commonVar.Project, componentName).ShouldPass()
+		helper.Cmd("odo", "create", "--project", commonVar.Project, componentName, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile-with-debugrun.yaml")).ShouldPass()
 		helper.CopyExample(filepath.Join("source", "devfiles", "nodejs", "project"), projectDirPath)
-		helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "nodejs", "devfile-with-debugrun.yaml"), filepath.Join(projectDirPath, "devfile-with-debugrun.yaml"))
-		helper.RenameFile("devfile-with-debugrun.yaml", "devfile.yaml")
 		helper.Cmd("odo", "push", "--debug").ShouldPass()
 
 		stopChannel := make(chan bool)

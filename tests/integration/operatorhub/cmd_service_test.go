@@ -10,14 +10,15 @@ import (
 
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
-	"github.com/openshift/odo/pkg/util"
-	"github.com/openshift/odo/tests/helper"
+	"github.com/redhat-developer/odo/pkg/util"
+	"github.com/redhat-developer/odo/tests/helper"
 	"github.com/tidwall/gjson"
 )
 
 var _ = Describe("odo service command tests for OperatorHub", func() {
 
 	var commonVar helper.CommonVar
+	var redisServiceName = "redis"
 
 	BeforeEach(func() {
 		commonVar = helper.CommonBeforeEach()
@@ -34,9 +35,6 @@ var _ = Describe("odo service command tests for OperatorHub", func() {
 			// wait till odo can see that all operators installed by setup script in the namespace
 			odoArgs := []string{"catalog", "list", "services"}
 			operators := []string{"redis-operator"}
-			if os.Getenv("KUBERNETES") != "true" {
-				operators = append(operators, "service-binding-operator")
-			}
 			for _, operator := range operators {
 				helper.WaitForCmdOut("odo", odoArgs, 5, true, func(output string) bool {
 					return strings.Contains(output, operator)
@@ -47,83 +45,6 @@ var _ = Describe("odo service command tests for OperatorHub", func() {
 		It("should not allow creating service without valid context", func() {
 			stdOut := helper.Cmd("odo", "service", "create").ShouldFail().Err()
 			Expect(stdOut).To(ContainSubstring("service can be created/deleted from a valid component directory only"))
-		})
-
-		Context("a namespace specific operator is installed", func() {
-
-			var postgresOperator string
-			var postgresDatabase string
-			var projectName string
-
-			BeforeEach(func() {
-				if os.Getenv("KUBERNETES") == "true" {
-					Skip("This is a OpenShift specific scenario, skipping")
-				}
-				projectName = util.GetEnvWithDefault("REDHAT_POSTGRES_OPERATOR_PROJECT", "odo-operator-test")
-				helper.GetCliRunner().SetProject(projectName)
-				operators := helper.Cmd("odo", "catalog", "list", "services").ShouldPass().Out()
-				postgresOperator = regexp.MustCompile(`postgresql-operator\.*[a-z][0-9]\.[0-9]\.[0-9]`).FindString(operators)
-				postgresDatabase = fmt.Sprintf("%s/Database", postgresOperator)
-			})
-
-			When("a nodejs component is created", func() {
-
-				BeforeEach(func() {
-					helper.CopyExample(filepath.Join("source", "nodejs"), commonVar.Context)
-					// change the app name to avoid conflicts
-					appName := helper.RandString(5)
-					helper.Cmd("odo", "create", "nodejs", "--app", appName, "--context", commonVar.Context).ShouldPass().Out()
-					helper.Cmd("odo", "config", "set", "Memory", "300M", "-f", "--context", commonVar.Context).ShouldPass()
-				})
-
-				AfterEach(func() {
-					// we do this because for these specific tests we dont delete the project
-					helper.Cmd("odo", "delete", "--all", "-f", "--context", commonVar.Context).ShouldPass().Out()
-				})
-
-				It("should try to create a service in dry run mode with some provided params", func() {
-					serviceName := helper.RandString(10)
-					output := helper.Cmd("odo", "service", "create", postgresDatabase, serviceName, "-p",
-						"databaseName=odo", "-p", "size=1", "-p", "databaseUser=odo", "-p",
-						"databaseStorageRequest=1Gi", "-p", "databasePassword=odopasswd", "--dry-run", "--context", commonVar.Context).ShouldPass().Out()
-					helper.MatchAllInOutput(output, []string{fmt.Sprintf("name: %s", serviceName), "odo", "odopasswd", "1Gi"})
-				})
-
-				When("creating a postgres operand with params", func() {
-					var operandName string
-
-					BeforeEach(func() {
-						operandName = helper.RandString(10)
-						helper.Cmd("odo", "service", "create", postgresDatabase, operandName, "-p",
-							"databaseName=odo", "-p", "size=1", "-p", "databaseUser=odo", "-p",
-							"databaseStorageRequest=1Gi", "-p", "databasePassword=odopasswd", "--context", commonVar.Context).ShouldPass().Out()
-
-					})
-
-					AfterEach(func() {
-						helper.Cmd("odo", "service", "delete", fmt.Sprintf("Database/%s", operandName), "-f", "--context", commonVar.Context).ShouldPass().Out()
-						helper.Cmd("odo", "push", "--context", commonVar.Context).ShouldPass().Out()
-					})
-
-					When("odo push is executed", func() {
-						BeforeEach(func() {
-							helper.Cmd("odo", "push", "--context", commonVar.Context).ShouldPass().Out()
-						})
-
-						It("should create pods in running state", func() {
-							commonVar.CliRunner.PodsShouldBeRunning(projectName, fmt.Sprintf(`%s-.[\-a-z0-9]*`, operandName))
-						})
-
-						It("should list the service", func() {
-							// now test listing of the service using odo
-							stdOut := helper.Cmd("odo", "service", "list", "--context", commonVar.Context).ShouldPass().Out()
-							Expect(stdOut).To(ContainSubstring(fmt.Sprintf("Database/%s", operandName)))
-						})
-					})
-
-				})
-
-			})
 		})
 
 		Context("a specific operator is installed", func() {
@@ -137,10 +58,23 @@ var _ = Describe("odo service command tests for OperatorHub", func() {
 				redisCluster = fmt.Sprintf("%s/Redis", redisOperator)
 			})
 
+			It("should describe operator without crd with human readable output", func() {
+				output := helper.Cmd("odo", "catalog", "describe", "service", redisOperator).ShouldPass().Out()
+				helper.MatchAllInOutput(output, []string{
+					"redis-operator", "NAME", "DESCRIPTION", "CRDs", "RedisCluster", "Redis",
+				})
+			})
+
+			It("should describe operator without crd in machine readable format", func() {
+				outputJSON := helper.Cmd("odo", "catalog", "describe", "service", redisOperator, "-o", "json").ShouldPass().Out()
+				displayName := gjson.Get(outputJSON, "spec.displayName")
+				Expect(displayName).To(ContainSubstring("Redis Operator"))
+			})
+
 			It("should describe the operator with human-readable output", func() {
 				output := helper.Cmd("odo", "catalog", "describe", "service", redisCluster).ShouldPass().Out()
-				Expect(output).To(ContainSubstring("Kind: Redis"))
-				Expect(output).To(MatchRegexp("Yes *redisExporter.image *string"))
+				Expect(output).To(MatchRegexp("KIND: *Redis"))
+				Expect(output).To(MatchRegexp(`redisExporter\.image *\(string\) *-required-`))
 			})
 
 			It("should describe the example of the operator", func() {
@@ -184,7 +118,7 @@ var _ = Describe("odo service command tests for OperatorHub", func() {
 				BeforeEach(func() {
 					cmpName = helper.RandString(4)
 					helper.CopyExample(filepath.Join("source", "nodejs"), commonVar.Context)
-					helper.Cmd("odo", "create", "nodejs", cmpName).ShouldPass()
+					helper.Cmd("odo", "create", cmpName, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile-registry.yaml")).ShouldPass()
 					helper.Cmd("odo", "config", "set", "Memory", "300M", "-f").ShouldPass()
 				})
 
@@ -198,14 +132,77 @@ var _ = Describe("odo service command tests for OperatorHub", func() {
 					helper.MatchAllInOutput(stdOut, []string{"apiVersion", "kind"})
 				})
 
+				It("should fail creating a service with wrong parameters", func() {
+					helper.Cmd("odo", "service", "create", fmt.Sprintf("%s/Redis", redisOperator), "-p", "a=b").ShouldFail()
+				})
+
+				It("should create a service with parameters of different types", func() {
+					helper.Cmd("odo", "service", "create", fmt.Sprintf("%s/Redis", redisOperator),
+						"-p", "kubernetesConfig.image=quay.io/opstree/redis:v6.2.5",
+						"-p", "kubernetesConfig.imagePullPolicy=IfNotPresent",
+						"-p", "kubernetesConfig.serviceType=ClusterIP",
+						"-p", "redisExporter.enabled=false",
+						"-p", "redisExporter.image=quay.io/opstree/redis-exporter:1.0",
+						"-p", "securityContext.runAsUser=1000").ShouldPass()
+				})
+
+				It("should try to create a service in dry run mode with some provided params", func() {
+					serviceName := helper.RandString(10)
+					output := helper.Cmd("odo", "service", "create", fmt.Sprintf("%s/Redis", redisOperator), serviceName,
+						"-p", "kubernetesConfig.image=quay.io/opstree/redis:v6.2.5",
+						"-p", "redisExporter.image=quay.io/opstree/redis-exporter:1.0",
+						"-p", "kubernetesConfig.serviceType=ClusterIP",
+						"-p", "kubernetesConfig.resources.requests.cpu=100m",
+						"-p", "kubernetesConfig.resources.requests.memory=128Mi",
+						"--dry-run", "--context", commonVar.Context).ShouldPass().Out()
+					helper.MatchAllInOutput(output, []string{fmt.Sprintf("name: %s", serviceName), "quay.io/opstree/redis:v6.2.5", "ClusterIP", "100m", "128Mi"})
+				})
+
+				When("creating a Redis operand with params", func() {
+					var operandName string
+
+					BeforeEach(func() {
+						operandName = helper.RandString(10)
+						helper.Cmd("odo", "service", "create", fmt.Sprintf("%s/Redis", redisOperator), operandName,
+							"-p", "kubernetesConfig.image=quay.io/opstree/redis:v6.2.5",
+							"-p", "redisExporter.image=quay.io/opstree/redis-exporter:1.0",
+							"-p", "kubernetesConfig.serviceType=ClusterIP",
+							"-p", "kubernetesConfig.resources.requests.cpu=100m",
+							"-p", "kubernetesConfig.resources.requests.memory=128Mi",
+							"--context", commonVar.Context).ShouldPass().Out()
+
+					})
+
+					AfterEach(func() {
+						helper.Cmd("odo", "service", "delete", fmt.Sprintf("Redis/%s", operandName), "-f", "--context", commonVar.Context).ShouldPass().Out()
+						helper.Cmd("odo", "push", "--context", commonVar.Context).ShouldPass().Out()
+					})
+
+					When("odo push is executed", func() {
+						BeforeEach(func() {
+							helper.Cmd("odo", "push", "--context", commonVar.Context).ShouldPass().Out()
+						})
+
+						It("should create pods in running state", func() {
+							commonVar.CliRunner.PodsShouldBeRunning(commonVar.Project, fmt.Sprintf(`%s-0`, operandName))
+						})
+
+						It("should list the service", func() {
+							stdOut := helper.Cmd("odo", "service", "list", "--context", commonVar.Context).ShouldPass().Out()
+							Expect(stdOut).To(ContainSubstring(fmt.Sprintf("Redis/%s", operandName)))
+						})
+					})
+
+				})
+
 				When("odo push is executed", func() {
 					BeforeEach(func() {
 						helper.Cmd("odo", "push").ShouldPass()
 					})
 
 					It("should fail if the provided service doesn't exist in the namespace", func() {
-						stdOut := helper.Cmd("odo", "link", "Redis/redis-standalone").ShouldFail().Err()
-						Expect(stdOut).To(ContainSubstring("couldn't find service named %q", "Redis/redis-standalone"))
+						stdOut := helper.Cmd("odo", "link", fmt.Sprintf("Redis/%s", redisServiceName)).ShouldFail().Err()
+						Expect(stdOut).To(ContainSubstring("couldn't find service named %q", fmt.Sprintf("Redis/%s", redisServiceName)))
 					})
 				})
 
@@ -230,7 +227,7 @@ var _ = Describe("odo service command tests for OperatorHub", func() {
 						})
 
 						AfterEach(func() {
-							helper.Cmd("odo", "service", "delete", "Redis/redis-standalone", "-f").ShouldPass()
+							helper.Cmd("odo", "service", "delete", fmt.Sprintf("Redis/%s", redisServiceName), "-f").ShouldPass()
 							helper.Cmd("odo", "push").ShouldPass()
 						})
 
@@ -298,7 +295,7 @@ var _ = Describe("odo service command tests for OperatorHub", func() {
 
 						It("should list the service", func() {
 							// now test listing of the service using odo
-							stdOut := helper.Cmd("odo", "service", "list").ShouldPass().Out()
+							stdOut = helper.Cmd("odo", "service", "list").ShouldPass().Out()
 							Expect(stdOut).To(ContainSubstring("Redis/redis"))
 						})
 
@@ -308,7 +305,6 @@ var _ = Describe("odo service command tests for OperatorHub", func() {
 						})
 
 						When("a link is created with the service", func() {
-							var stdOut string
 							BeforeEach(func() {
 								stdOut = helper.Cmd("odo", "link", "Redis/redis").ShouldPass().Out()
 							})
@@ -691,12 +687,53 @@ spec:`
 
 					It("should fail to create a service based on a template without metadata", func() {
 						stdOut := helper.Cmd("odo", "service", "create", "--from-file", noMetaFileName, "--project", commonVar.Project).ShouldFail().Err()
-						Expect(stdOut).To(ContainSubstring("couldn't find \"metadata\" in the yaml"))
+						Expect(stdOut).To(ContainSubstring("invalid \"metadata\" in the yaml; provide a valid \"metadata.name\""))
 					})
 
 					It("should fail to create a service based on a template with invalid metadata", func() {
 						stdOut := helper.Cmd("odo", "service", "create", "--from-file", invalidFileName, "--project", commonVar.Project).ShouldFail().Err()
-						Expect(stdOut).To(ContainSubstring("couldn't find metadata.name in the yaml"))
+						Expect(stdOut).To(ContainSubstring("invalid \"metadata\" in the yaml; provide a valid \"metadata.name\""))
+					})
+				})
+				Context("Operator present in devfile is not installed on the cluster", func() {
+					BeforeEach(func() {
+						helper.CopyExample(filepath.Join("source", "nodejs"), commonVar.Context)
+						helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "nodejs", "devfile-with-pod.yaml"), filepath.Join(commonVar.Context, "devfile.yaml"))
+					})
+
+					When("listing service and pushing the component", func() {
+						It("should show the service in devfile in 'odo service list'", func() {
+							// this test case helps check if odo can list services that are present in devfile but the corresponding
+							// Operator is not installed on the cluster
+							out := helper.Cmd("odo", "service", "list").ShouldPass().Out()
+							Expect(out).To(ContainSubstring("EtcdCluster/etcdcluster"))
+						})
+						It("should fail to push since the Operator doesn't exist on the cluster", func() {
+							err := helper.Cmd("odo", "push").ShouldFail().Err()
+							helper.MatchAllInOutput(err, []string{"Failed to start component with name", "please install corresponding Operator(s)", "EtcdCluster"})
+						})
+					})
+
+					When("deleting service", func() {
+						BeforeEach(func() {
+							helper.Cmd("odo", "service", "delete", "EtcdCluster/etcdcluster", "-f").ShouldPass()
+						})
+
+						It("should not show the service in devfile in 'odo service list'", func() {
+							// below command will fail as the underlying devfile doesn't have any services any more
+							err := helper.Cmd("odo", "service", "list").ShouldFail().Err()
+							Expect(err).ToNot(ContainSubstring("EtcdCluster/etcdcluster"))
+						})
+
+						When("odo push is executed, nginx pod should be created on the cluster", func() {
+							BeforeEach(func() {
+								helper.Cmd("odo", "push").ShouldPass()
+							})
+
+							It("should have pod in Running state on the cluster", func() {
+								commonVar.CliRunner.PodsShouldBeRunning(commonVar.Project, `nginx`)
+							})
+						})
 					})
 				})
 			})

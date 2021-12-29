@@ -8,11 +8,11 @@ import (
 	"text/tabwriter"
 	"time"
 
-	applabels "github.com/openshift/odo/pkg/application/labels"
-	cmplabels "github.com/openshift/odo/pkg/component/labels"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
-	svc "github.com/openshift/odo/pkg/service"
+	applabels "github.com/redhat-developer/odo/pkg/application/labels"
+	cmplabels "github.com/redhat-developer/odo/pkg/component/labels"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	svc "github.com/redhat-developer/odo/pkg/service"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -68,7 +68,7 @@ func (o *ServiceListOptions) listOperatorServices() (err error) {
 	var devfileList map[string]unstructured.Unstructured
 	var devfileComponent string
 	if o.EnvSpecificInfo != nil {
-		devfileList, err = svc.ListDevfileServices(o.EnvSpecificInfo.GetDevfileObj(), o.componentContext)
+		devfileList, err = svc.ListDevfileServices(o.KClient, o.EnvSpecificInfo.GetDevfileObj(), o.contextFlag)
 		if err != nil {
 			return fmt.Errorf("error reading devfile")
 		}

@@ -2,17 +2,16 @@ package application
 
 import (
 	"fmt"
-	"path/filepath"
 
-	odoUtil "github.com/openshift/odo/pkg/odo/util"
+	odoUtil "github.com/redhat-developer/odo/pkg/odo/util"
 
-	"github.com/openshift/odo/pkg/application"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/odo/cli/project"
-	"github.com/openshift/odo/pkg/odo/cli/ui"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/odo/util/completion"
-	"github.com/openshift/odo/pkg/util"
+	"github.com/redhat-developer/odo/pkg/application"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/odo/cli/project"
+	"github.com/redhat-developer/odo/pkg/odo/cli/ui"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/odo/util/completion"
 	"github.com/spf13/cobra"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 )
@@ -26,9 +25,14 @@ var (
 
 // DeleteOptions encapsulates the options for the odo command
 type DeleteOptions struct {
-	appName string
-	force   bool
+	// Context
 	*genericclioptions.Context
+
+	// Parameters
+	appName string
+
+	// Flags
+	forceFlag bool
 }
 
 // NewDeleteOptions creates a new DeleteOptions instance
@@ -37,16 +41,12 @@ func NewDeleteOptions() *DeleteOptions {
 }
 
 // Complete completes DeleteOptions after they've been created
-func (o *DeleteOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	if util.CheckPathExists(filepath.Join(".odo", "config.yaml")) {
-		o.Context, err = genericclioptions.NewContext(cmd)
-	} else {
-		o.Context, err = genericclioptions.NewDevfileContext(cmd)
-	}
+func (o *DeleteOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	o.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline))
 	if err != nil {
 		return err
 	}
-	o.appName = o.Application
+	o.appName = o.GetApplication()
 	if len(args) == 1 {
 		// If app name passed, consider it for deletion
 		o.appName = args[0]
@@ -57,14 +57,11 @@ func (o *DeleteOptions) Complete(name string, cmd *cobra.Command, args []string)
 
 // Validate validates the DeleteOptions based on completed values
 func (o *DeleteOptions) Validate() (err error) {
-	if o.Context.Project == "" || o.appName == "" {
+	if o.Context.GetProject() == "" || o.appName == "" {
 		return odoUtil.ThrowContextError()
 	}
-	if !util.CheckOutputFlag(o.OutputFlag) {
-		return fmt.Errorf("given output format %s is not supported", o.OutputFlag)
-	}
 
-	exist, err := application.Exists(o.appName, o.Client)
+	exist, err := application.Exists(o.appName, o.KClient)
 	if !exist {
 		return fmt.Errorf("%s app does not exists", o.appName)
 	}
@@ -72,9 +69,9 @@ func (o *DeleteOptions) Validate() (err error) {
 }
 
 // Run contains the logic for the odo command
-func (o *DeleteOptions) Run(cmd *cobra.Command) (err error) {
+func (o *DeleteOptions) Run() (err error) {
 	if log.IsJSON() {
-		err = application.Delete(o.Client, o.appName)
+		err = application.Delete(o.KClient, o.appName)
 		if err != nil {
 			return err
 		}
@@ -82,17 +79,17 @@ func (o *DeleteOptions) Run(cmd *cobra.Command) (err error) {
 	}
 
 	// Print App Information which will be deleted
-	err = printAppInfo(o.Client, o.KClient, o.appName, o.Project)
+	err = printAppInfo(o.KClient, o.KClient, o.appName, o.GetProject())
 	if err != nil {
 		return err
 	}
 
-	if o.force || ui.Proceed(fmt.Sprintf("Are you sure you want to delete the application: %v from project: %v", o.appName, o.Project)) {
-		err = application.Delete(o.Client, o.appName)
+	if o.forceFlag || ui.Proceed(fmt.Sprintf("Are you sure you want to delete the application: %v from project: %v", o.appName, o.GetProject())) {
+		err = application.Delete(o.KClient, o.appName)
 		if err != nil {
 			return err
 		}
-		log.Infof("Deleted application: %s from project: %v", o.appName, o.Project)
+		log.Infof("Deleted application: %s from project: %v", o.appName, o.GetProject())
 	} else {
 		log.Infof("Aborting deletion of application: %v", o.appName)
 	}
@@ -113,7 +110,7 @@ func NewCmdDelete(name, fullName string) *cobra.Command {
 		},
 	}
 
-	command.Flags().BoolVarP(&o.force, "force", "f", false, "Delete application without prompting")
+	command.Flags().BoolVarP(&o.forceFlag, "force", "f", false, "Delete application without prompting")
 
 	project.AddProjectFlag(command)
 	completion.RegisterCommandHandler(command, completion.AppCompletionHandler)

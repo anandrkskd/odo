@@ -2,20 +2,18 @@ package application
 
 import (
 	"fmt"
-	"path/filepath"
 
-	applabels "github.com/openshift/odo/pkg/application/labels"
+	applabels "github.com/redhat-developer/odo/pkg/application/labels"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
 
-	odoutil "github.com/openshift/odo/pkg/util"
-
-	"github.com/openshift/odo/pkg/application"
-	"github.com/openshift/odo/pkg/component"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/odo/cli/project"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/odo/util"
-	"github.com/openshift/odo/pkg/odo/util/completion"
+	"github.com/redhat-developer/odo/pkg/application"
+	"github.com/redhat-developer/odo/pkg/component"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/odo/cli/project"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/odo/util/completion"
 	"github.com/spf13/cobra"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 )
@@ -29,9 +27,11 @@ var (
 
 // DescribeOptions encapsulates the options for the odo command
 type DescribeOptions struct {
-	appName      string
-	outputFormat string
+	// Context
 	*genericclioptions.Context
+
+	// Parameters
+	appName string
 }
 
 // NewDescribeOptions creates a new DescribeOptions instance
@@ -40,16 +40,12 @@ func NewDescribeOptions() *DescribeOptions {
 }
 
 // Complete completes DescribeOptions after they've been created
-func (o *DescribeOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	if odoutil.CheckPathExists(filepath.Join(".odo", "config.yaml")) {
-		o.Context, err = genericclioptions.NewContext(cmd)
-	} else {
-		o.Context, err = genericclioptions.NewDevfileContext(cmd)
-	}
+func (o *DescribeOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	o.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline))
 	if err != nil {
 		return err
 	}
-	o.appName = o.Application
+	o.appName = o.GetApplication()
 	if len(args) == 1 {
 		o.appName = args[0]
 	}
@@ -58,18 +54,14 @@ func (o *DescribeOptions) Complete(name string, cmd *cobra.Command, args []strin
 
 // Validate validates the DescribeOptions based on completed values
 func (o *DescribeOptions) Validate() (err error) {
-	if o.Context.Project == "" || o.appName == "" {
+	if o.Context.GetProject() == "" || o.appName == "" {
 		return util.ThrowContextError()
 	}
-	err = util.CheckOutputFlag(o.outputFormat)
-	if err != nil {
-		return err
-	}
 	if o.appName == "" {
-		return fmt.Errorf("There's no active application in project: %v", o.Project)
+		return fmt.Errorf("There's no active application in project: %v", o.GetProject())
 	}
 
-	exist, err := application.Exists(o.appName, o.Client)
+	exist, err := application.Exists(o.appName, o.KClient)
 	if !exist {
 		return fmt.Errorf("%s app does not exists", o.appName)
 	}
@@ -77,16 +69,16 @@ func (o *DescribeOptions) Validate() (err error) {
 }
 
 // Run contains the logic for the odo command
-func (o *DescribeOptions) Run(cmd *cobra.Command) (err error) {
+func (o *DescribeOptions) Run() (err error) {
 	if log.IsJSON() {
-		appDef := application.GetMachineReadableFormat(o.Client, o.appName, o.Project)
+		appDef := application.GetMachineReadableFormat(o.KClient, o.appName, o.GetProject())
 		machineoutput.OutputSuccess(appDef)
 	} else {
 		var selector string
 		if o.appName != "" {
 			selector = applabels.GetSelector(o.appName)
 		}
-		componentList, err := component.List(o.Client, selector, nil)
+		componentList, err := component.List(o.KClient, selector)
 		if err != nil {
 			return err
 		}
@@ -98,7 +90,7 @@ func (o *DescribeOptions) Run(cmd *cobra.Command) (err error) {
 				o.appName, len(componentList.Items))
 			if len(componentList.Items) > 0 {
 				for _, currentComponent := range componentList.Items {
-					err := util.PrintComponentInfo(o.Client, currentComponent.Name, currentComponent, o.appName, o.Project)
+					err := util.PrintComponentInfo(o.KClient, currentComponent.Name, currentComponent, o.appName, o.GetProject())
 					if err != nil {
 						return err
 					}

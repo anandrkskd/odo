@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/openshift/odo/pkg/preference"
+	"github.com/redhat-developer/odo/pkg/preference"
 )
 
 const (
@@ -62,7 +62,10 @@ func TestIsSecure(t *testing.T) {
 				t.Errorf("Unable to add registry to preference file with error: %v", err)
 			}
 
-			got := IsSecure(tt.registryName)
+			got, err := IsSecure(tt.registryName)
+			if err != nil {
+				t.Errorf("Unable to check if the registry is secure or not")
+			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("Got: %t, want %t", got, tt.want)
 			}

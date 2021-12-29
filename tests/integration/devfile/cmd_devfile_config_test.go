@@ -2,7 +2,7 @@ package devfile
 
 import (
 	. "github.com/onsi/ginkgo"
-	"github.com/openshift/odo/tests/helper"
+	"github.com/redhat-developer/odo/tests/helper"
 )
 
 var _ = Describe("odo devfile config command tests", func() {
@@ -28,7 +28,7 @@ var _ = Describe("odo devfile config command tests", func() {
 
 	When("a component is created", func() {
 		BeforeEach(func() {
-			helper.Cmd("odo", "create", "nodejs").ShouldPass()
+			helper.Cmd("odo", "create", "nodejs", "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile-registry.yaml")).ShouldPass()
 		})
 
 		When("executing config view", func() {

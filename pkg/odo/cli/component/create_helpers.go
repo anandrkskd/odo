@@ -4,10 +4,10 @@ import (
 	devfilev1 "github.com/devfile/api/v2/pkg/apis/workspaces/v1alpha2"
 	"github.com/devfile/library/pkg/devfile/parser"
 	parsercommon "github.com/devfile/library/pkg/devfile/parser/data/v2/common"
-	"github.com/openshift/odo/pkg/component"
-	"github.com/openshift/odo/pkg/envinfo"
-	"github.com/openshift/odo/pkg/machineoutput"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/component"
+	"github.com/redhat-developer/odo/pkg/envinfo"
+	"github.com/redhat-developer/odo/pkg/kclient"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
 )
 
 // decideAndDownloadStarterProject decides the starter project from the value passed by the user and
@@ -42,17 +42,18 @@ func decideAndDownloadStarterProject(devObj parser.DevfileObj, projectPassed str
 
 // DevfileJSON creates the full json description of a devfile component is prints it
 func (co *CreateOptions) DevfileJSON() error {
-	client, err := genericclioptions.Client()
-	if err == nil {
-		co.Client = client
-	}
-
-	envInfo, err := envinfo.NewEnvSpecificInfo(co.componentContext)
+	envInfo, err := envinfo.NewEnvSpecificInfo(co.contextFlag)
 	if err != nil {
 		return err
 	}
 
-	cfd, err := component.NewComponentFullDescriptionFromClientAndLocalConfig(co.Client, co.LocalConfigInfo, envInfo, envInfo.GetName(), envInfo.GetApplication(), co.Project, co.ComponentContext)
+	// Ignore the error as we want other information if connection to cluster is not possible
+	var c kclient.ClientInterface
+	client, _ := kclient.New()
+	if client != nil {
+		c = client
+	}
+	cfd, err := component.NewComponentFullDescriptionFromClientAndLocalConfigProvider(c, envInfo, envInfo.GetName(), envInfo.GetApplication(), co.GetProject(), co.GetComponentContext())
 	if err != nil {
 		return err
 	}

@@ -2,15 +2,15 @@ package component
 
 import (
 	"fmt"
-	"path/filepath"
 
-	appCmd "github.com/openshift/odo/pkg/odo/cli/application"
-	projectCmd "github.com/openshift/odo/pkg/odo/cli/project"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/odo/util/completion"
+	appCmd "github.com/redhat-developer/odo/pkg/odo/cli/application"
+	projectCmd "github.com/redhat-developer/odo/pkg/odo/cli/project"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/odo/util/completion"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 
-	odoutil "github.com/openshift/odo/pkg/odo/util"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
 
 	"github.com/spf13/cobra"
 )
@@ -24,25 +24,25 @@ var logExample = ktemplates.Examples(`  # Get the logs for the nodejs component
 
 // LogOptions contains log options
 type LogOptions struct {
-	logFollow        bool
-	debug            bool
-	componentContext string
+	// Component context
 	*ComponentOptions
-	devfilePath string
+
+	// Flags
+	followFlag  bool
+	debugFlag   bool
+	contextFlag string
 }
 
 // NewLogOptions returns new instance of LogOptions
 func NewLogOptions() *LogOptions {
-	return &LogOptions{false, false, "", &ComponentOptions{}, ""}
+	return &LogOptions{
+		ComponentOptions: &ComponentOptions{},
+	}
 }
 
 // Complete completes log args
-func (lo *LogOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-
-	lo.devfilePath = "devfile.yaml"
-	lo.devfilePath = filepath.Join(lo.componentContext, lo.devfilePath)
-
-	lo.ComponentOptions.Context, err = genericclioptions.NewDevfileContext(cmd)
+func (lo *LogOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	lo.ComponentOptions.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline).NeedDevfile(lo.contextFlag))
 	return err
 }
 
@@ -52,7 +52,7 @@ func (lo *LogOptions) Validate() (err error) {
 }
 
 // Run has the logic to perform the required actions as part of command
-func (lo *LogOptions) Run(cmd *cobra.Command) (err error) {
+func (lo *LogOptions) Run() (err error) {
 	err = lo.DevfileComponentLog()
 	return
 }
@@ -73,13 +73,13 @@ func NewCmdLog(name, fullName string) *cobra.Command {
 		},
 	}
 
-	logCmd.Flags().BoolVarP(&o.logFollow, "follow", "f", false, "Follow logs")
-	logCmd.Flags().BoolVar(&o.debug, "debug", false, "Show logs for debug command")
+	logCmd.Flags().BoolVarP(&o.followFlag, "follow", "f", false, "Follow logs")
+	logCmd.Flags().BoolVar(&o.debugFlag, "debug", false, "Show logs for debug command")
 
 	logCmd.SetUsageTemplate(odoutil.CmdUsageTemplate)
 	completion.RegisterCommandHandler(logCmd, completion.ComponentNameCompletionHandler)
 	// Adding `--context` flag
-	genericclioptions.AddContextFlag(logCmd, &o.componentContext)
+	odoutil.AddContextFlag(logCmd, &o.contextFlag)
 
 	//Adding `--project` flag
 	projectCmd.AddProjectFlag(logCmd)

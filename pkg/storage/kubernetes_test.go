@@ -6,11 +6,11 @@ import (
 	"testing"
 
 	"github.com/golang/mock/gomock"
-	"github.com/openshift/odo/pkg/kclient"
-	"github.com/openshift/odo/pkg/localConfigProvider"
-	"github.com/openshift/odo/pkg/occlient"
-	storageLabels "github.com/openshift/odo/pkg/storage/labels"
-	"github.com/openshift/odo/pkg/testingutil"
+	"github.com/redhat-developer/odo/pkg/kclient"
+	"github.com/redhat-developer/odo/pkg/localConfigProvider"
+	storageLabels "github.com/redhat-developer/odo/pkg/storage/labels"
+	"github.com/redhat-developer/odo/pkg/testingutil"
+	"github.com/redhat-developer/odo/pkg/util"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -103,8 +103,8 @@ func Test_kubernetesClient_ListFromCluster(t *testing.T) {
 			},
 			want: StorageList{
 				Items: []Storage{
-					generateStorage(NewStorage("volume-0", "5Gi", "/data"), "", "container-0"),
-					generateStorage(NewStorage("volume-1", "10Gi", "/path"), "", "container-0"),
+					generateStorage(NewStorage("volume-0", "5Gi", "/data", nil), "", "container-0"),
+					generateStorage(NewStorage("volume-1", "10Gi", "/path", nil), "", "container-0"),
 				},
 			},
 			wantErr: false,
@@ -138,9 +138,9 @@ func Test_kubernetesClient_ListFromCluster(t *testing.T) {
 			},
 			want: StorageList{
 				Items: []Storage{
-					generateStorage(NewStorage("volume-0", "5Gi", "/data"), "", "container-0"),
-					generateStorage(NewStorage("volume-1", "10Gi", "/path"), "", "container-0"),
-					generateStorage(NewStorage("volume-1", "10Gi", "/path"), "", "container-1"),
+					generateStorage(NewStorage("volume-0", "5Gi", "/data", nil), "", "container-0"),
+					generateStorage(NewStorage("volume-1", "10Gi", "/path", nil), "", "container-0"),
+					generateStorage(NewStorage("volume-1", "10Gi", "/path", nil), "", "container-1"),
 				},
 			},
 			wantErr: false,
@@ -195,7 +195,7 @@ func Test_kubernetesClient_ListFromCluster(t *testing.T) {
 			},
 			want: StorageList{
 				Items: []Storage{
-					generateStorage(NewStorage("volume-0", "5Gi", "/data"), "", "container-0"),
+					generateStorage(NewStorage("volume-0", "5Gi", "/data", nil), "", "container-0"),
 				},
 			},
 			wantErr: false,
@@ -261,9 +261,9 @@ func Test_kubernetesClient_ListFromCluster(t *testing.T) {
 			},
 			want: StorageList{
 				Items: []Storage{
-					generateStorage(NewStorage("volume-0", "5Gi", "/data"), "", "container-0"),
-					generateStorage(NewStorage("volume-1", "10Gi", "/path"), "", "container-0"),
-					generateStorage(NewStorage("volume-1", "10Gi", "/path"), "", "container-1"),
+					generateStorage(NewStorage("volume-0", "5Gi", "/data", nil), "", "container-0"),
+					generateStorage(NewStorage("volume-1", "10Gi", "/path", nil), "", "container-0"),
+					generateStorage(NewStorage("volume-1", "10Gi", "/path", nil), "", "container-1"),
 				},
 			},
 			wantErr: false,
@@ -311,65 +311,6 @@ func Test_kubernetesClient_ListFromCluster(t *testing.T) {
 			want:    StorageList{},
 			wantErr: false,
 		},
-		{
-			name: "case 11: s2i converted component",
-			fields: fields{
-				generic: generic{
-					appName:       "app",
-					componentName: "nodejs",
-				},
-			},
-			returnedDeployments: &appsv1.DeploymentList{
-				Items: []appsv1.Deployment{
-					*testingutil.CreateFakeDeploymentsWithContainers("nodejs",
-						[]corev1.Container{
-							testingutil.CreateFakeContainerWithVolumeMounts("s2i-builder", []corev1.VolumeMount{
-								{
-									Name:      "odo-projects",
-									MountPath: "/tmp/projects",
-								},
-								{
-									Name:      "odo-supervisord-shared-data",
-									MountPath: "/opt/odo/",
-								},
-								{
-									Name:      "app-root-volume-wildfly-wildfly-oupn-app-vol",
-									MountPath: "/opt/app-root",
-								},
-								{
-									Name:      "deployments-volume-wildfly-wildfly-oupn-app-vol",
-									MountPath: "/deployments",
-								}}),
-						}, []corev1.Container{
-							testingutil.CreateFakeContainerWithVolumeMounts("copy-app-root-container-copy-app-root-1", []corev1.VolumeMount{
-								{
-									Name:      "app-root-volume-wildfly-wildfly-oupn-app-vol",
-									MountPath: "/mnt/app-root",
-								},
-							}),
-							testingutil.CreateFakeContainerWithVolumeMounts("copy-supervisord", []corev1.VolumeMount{
-								{
-									Name:      "odo-supervisord-shared-data",
-									MountPath: "/opt/odo/",
-								},
-							}),
-						}),
-				},
-			},
-			returnedPVCs: &corev1.PersistentVolumeClaimList{
-				Items: []corev1.PersistentVolumeClaim{
-					*testingutil.FakePVC("app-root-volume-wildfly-wildfly-oupn-app", "5Gi", map[string]string{"component": "nodejs", storageLabels.DevfileStorageLabel: "app-root-volume-wildfly-wildfly-oupn-app"}),
-					*testingutil.FakePVC("deployments-volume-wildfly-wildfly-oupn-app", "10Gi", map[string]string{"component": "nodejs", storageLabels.DevfileStorageLabel: "deployments-volume-wildfly-wildfly-oupn-app"}),
-				},
-			},
-			want: StorageList{
-				Items: []Storage{
-					generateStorage(NewStorage("app-root-volume-wildfly-wildfly-oupn-app", "5Gi", "/opt/app-root"), "", "s2i-builder"),
-					generateStorage(NewStorage("deployments-volume-wildfly-wildfly-oupn-app", "10Gi", "/deployments"), "", "s2i-builder"),
-				},
-			},
-			wantErr: false,
-		},
 	}
 
 	for _, tt := range tests {
@@ -384,9 +325,6 @@ func Test_kubernetesClient_ListFromCluster(t *testing.T) {
 				return true, tt.returnedDeployments, nil
 			})
 
-			fkocclient, _ := occlient.FakeNew()
-			fkocclient.SetKubeClient(fakeClient)
-
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
@@ -394,11 +332,11 @@ func Test_kubernetesClient_ListFromCluster(t *testing.T) {
 			mockLocalConfig.EXPECT().GetName().Return(tt.fields.generic.componentName).AnyTimes()
 			mockLocalConfig.EXPECT().GetApplication().Return(tt.fields.generic.appName).AnyTimes()
 
-			tt.fields.generic.localConfig = mockLocalConfig
+			tt.fields.generic.localConfigProvider = mockLocalConfig
 
 			k := kubernetesClient{
 				generic: tt.fields.generic,
-				client:  *fkocclient,
+				client:  fakeClient,
 			}
 			got, err := k.ListFromCluster()
 			if (err != nil) != tt.wantErr {
@@ -503,8 +441,8 @@ func Test_kubernetesClient_List(t *testing.T) {
 				},
 			},
 			want: NewStorageList([]Storage{
-				generateStorage(NewStorage("volume-0", "5Gi", "/data"), StateTypePushed, "container-0"),
-				generateStorage(NewStorage("volume-1", "10Gi", "/path"), StateTypePushed, "container-0"),
+				generateStorage(NewStorage("volume-0", "5Gi", "/data", nil), StateTypePushed, "container-0"),
+				generateStorage(NewStorage("volume-1", "10Gi", "/path", nil), StateTypePushed, "container-0"),
 			}),
 			wantErr: false,
 		},
@@ -547,10 +485,10 @@ func Test_kubernetesClient_List(t *testing.T) {
 				},
 			},
 			want: NewStorageList([]Storage{
-				generateStorage(NewStorage("volume-0", "5Gi", "/data"), StateTypeNotPushed, "container-0"),
-				generateStorage(NewStorage("volume-1", "10Gi", "/path"), StateTypeNotPushed, "container-0"),
-				generateStorage(NewStorage("volume-00", "5Gi", "/data"), StateTypeLocallyDeleted, "container-0"),
-				generateStorage(NewStorage("volume-11", "10Gi", "/path"), StateTypeLocallyDeleted, "container-0"),
+				generateStorage(NewStorage("volume-0", "5Gi", "/data", nil), StateTypeNotPushed, "container-0"),
+				generateStorage(NewStorage("volume-1", "10Gi", "/path", nil), StateTypeNotPushed, "container-0"),
+				generateStorage(NewStorage("volume-00", "5Gi", "/data", nil), StateTypeLocallyDeleted, "container-0"),
+				generateStorage(NewStorage("volume-11", "10Gi", "/path", nil), StateTypeLocallyDeleted, "container-0"),
 			}),
 			wantErr: false,
 		},
@@ -591,8 +529,8 @@ func Test_kubernetesClient_List(t *testing.T) {
 				},
 			},
 			want: NewStorageList([]Storage{
-				generateStorage(NewStorage("volume-0", "5Gi", "/data"), StateTypePushed, "container-0"),
-				generateStorage(NewStorage("volume-1", "10Gi", "/data"), StateTypeNotPushed, "container-1"),
+				generateStorage(NewStorage("volume-0", "5Gi", "/data", nil), StateTypePushed, "container-0"),
+				generateStorage(NewStorage("volume-1", "10Gi", "/data", nil), StateTypeNotPushed, "container-1"),
 			}),
 			wantErr: false,
 		},
@@ -630,8 +568,8 @@ func Test_kubernetesClient_List(t *testing.T) {
 				},
 			},
 			want: NewStorageList([]Storage{
-				generateStorage(NewStorage("volume-0", "5Gi", "/data"), StateTypePushed, "container-0"),
-				generateStorage(NewStorage("volume-0", "5Gi", "/data"), StateTypeLocallyDeleted, "container-1"),
+				generateStorage(NewStorage("volume-0", "5Gi", "/data", nil), StateTypePushed, "container-0"),
+				generateStorage(NewStorage("volume-0", "5Gi", "/data", nil), StateTypeLocallyDeleted, "container-1"),
 			}),
 			wantErr: false,
 		},
@@ -674,9 +612,6 @@ func Test_kubernetesClient_List(t *testing.T) {
 				return true, tt.returnedDeployments, nil
 			})
 
-			fkocclient, _ := occlient.FakeNew()
-			fkocclient.SetKubeClient(fakeClient)
-
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
@@ -685,11 +620,11 @@ func Test_kubernetesClient_List(t *testing.T) {
 			mockLocalConfig.EXPECT().GetApplication().Return(tt.fields.generic.appName).AnyTimes()
 			mockLocalConfig.EXPECT().ListStorage().Return(tt.returnedLocalStorage, nil)
 
-			tt.fields.generic.localConfig = mockLocalConfig
+			tt.fields.generic.localConfigProvider = mockLocalConfig
 
 			k := kubernetesClient{
 				generic: tt.fields.generic,
-				client:  *fkocclient,
+				client:  fakeClient,
 			}
 			got, err := k.List()
 			if (err != nil) != tt.wantErr {
@@ -725,7 +660,7 @@ func Test_kubernetesClient_Create(t *testing.T) {
 				},
 			},
 			args: args{
-				storage: NewStorageWithContainer("storage-0", "5Gi", "/data", "runtime"),
+				storage: NewStorageWithContainer("storage-0", "5Gi", "/data", "runtime", util.GetBoolPtr(false)),
 			},
 		},
 		{
@@ -737,7 +672,7 @@ func Test_kubernetesClient_Create(t *testing.T) {
 				},
 			},
 			args: args{
-				storage: NewStorageWithContainer("storage-0", "example", "/data", "runtime"),
+				storage: NewStorageWithContainer("storage-0", "example", "/data", "runtime", util.GetBoolPtr(false)),
 			},
 			wantErr: true,
 		},
@@ -750,7 +685,7 @@ func Test_kubernetesClient_Create(t *testing.T) {
 				},
 			},
 			args: args{
-				storage: NewStorageWithContainer("odo-projects-vol", "5Gi", "/data", "runtime"),
+				storage: NewStorageWithContainer("odo-projects-vol", "5Gi", "/data", "runtime", util.GetBoolPtr(false)),
 			},
 		},
 	}
@@ -758,12 +693,9 @@ func Test_kubernetesClient_Create(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			fkclient, fkclientset := kclient.FakeNew()
 
-			fakeocclient, _ := occlient.FakeNew()
-			fakeocclient.SetKubeClient(fkclient)
-
 			k := kubernetesClient{
 				generic: tt.fields.generic,
-				client:  *fakeocclient,
+				client:  fkclient,
 			}
 			if err := k.Create(tt.args.storage); (err != nil) != tt.wantErr {
 				t.Errorf("Create() error = %v, wantErr %v", err, tt.wantErr)
@@ -865,9 +797,6 @@ func Test_kubernetesClient_Delete(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			fkclient, fkclientset := kclient.FakeNew()
 
-			fakeocclient, _ := occlient.FakeNew()
-			fakeocclient.SetKubeClient(fkclient)
-
 			fkclientset.Kubernetes.PrependReactor("list", "persistentvolumeclaims", func(action ktesting.Action) (bool, runtime.Object, error) {
 				return true, &returnedPVCs, nil
 			})
@@ -881,7 +810,7 @@ func Test_kubernetesClient_Delete(t *testing.T) {
 
 			k := kubernetesClient{
 				generic: tt.fields.generic,
-				client:  *fakeocclient,
+				client:  fkclient,
 			}
 			if err := k.Delete(tt.args.name); (err != nil) != tt.wantErr {
 				t.Errorf("Delete() error = %v, wantErr %v", err, tt.wantErr)

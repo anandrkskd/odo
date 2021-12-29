@@ -5,16 +5,18 @@ import (
 	"strings"
 
 	devfilev1 "github.com/devfile/api/v2/pkg/apis/workspaces/v1alpha2"
-	"github.com/openshift/odo/pkg/localConfigProvider"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/machineoutput"
-	clicomponent "github.com/openshift/odo/pkg/odo/cli/component"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/odo/util/completion"
-	"github.com/openshift/odo/pkg/url"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/localConfigProvider"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
+	clicomponent "github.com/redhat-developer/odo/pkg/odo/cli/component"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/odo/util/completion"
+	"github.com/redhat-developer/odo/pkg/url"
 
-	"github.com/openshift/odo/pkg/util"
+	"github.com/redhat-developer/odo/pkg/util"
 	"github.com/spf13/cobra"
 
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
@@ -32,14 +34,9 @@ var (
 
 	# Create a URL for the current component with a specific port
 	%[1]s --port 8080
-  
+
 	# Create a URL with a specific name and port
 	%[1]s example --port 8080
-	  `)
-
-	urlCreateExampleExperimental = ktemplates.Examples(`
-	# Create a URL with a specific name and port
-	%[1]s myurl --port 8080
 
 	# Create a URL of ingress kind for the current component with a host
 	%[1]s --port 8080 --host example.com --ingress
@@ -57,18 +54,24 @@ var (
 
 // CreateOptions encapsulates the options for the odo url create command
 type CreateOptions struct {
+	// Push context
 	*clicomponent.PushOptions
-	urlName     string
-	urlPort     int
-	secureURL   bool
-	now         bool
-	host        string // host of the URL
-	tlsSecret   string // tlsSecret is the secret to te used by the URL
-	path        string // path of the URL
-	protocol    string // protocol of the URL
-	container   string // container to which the URL belongs
-	wantIngress bool
-	url         localConfigProvider.LocalURL
+
+	// Parameters
+	urlName string
+
+	// Flags
+	portFlag      int
+	secureFlag    bool
+	nowFlag       bool
+	hostFlag      string // host of the URL
+	tlsSecretFlag string // tlsSecret is the secret to te used by the URL
+	pathFlag      string // path of the URL
+	protocolFlag  string // protocol of the URL
+	containerFlag string // container to which the URL belongs
+	ingressFlag   bool
+
+	url localConfigProvider.LocalURL
 }
 
 // NewURLCreateOptions creates a new CreateOptions instance
@@ -77,21 +80,18 @@ func NewURLCreateOptions() *CreateOptions {
 }
 
 // Complete completes CreateOptions after they've been Created
-func (o *CreateOptions) Complete(_ string, cmd *cobra.Command, args []string) (err error) {
-	o.Context, err = genericclioptions.New(genericclioptions.CreateParameters{
-		Cmd:                    cmd,
-		DevfilePath:            o.DevfilePath,
-		ComponentContext:       o.GetComponentContext(),
-		IsNow:                  o.now,
-		CheckRouteAvailability: true,
-	})
-
+func (o *CreateOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	params := genericclioptions.NewCreateParameters(cmdline).NeedDevfile(o.GetComponentContext()).RequireRouteAvailability()
+	if o.nowFlag {
+		params.CreateAppIfNeeded()
+	}
+	o.Context, err = genericclioptions.New(params)
 	if err != nil {
 		return err
 	}
 
 	var urlType localConfigProvider.URLKind
-	if o.wantIngress {
+	if o.ingressFlag {
 		urlType = localConfigProvider.INGRESS
 	}
 
@@ -103,14 +103,14 @@ func (o *CreateOptions) Complete(_ string, cmd *cobra.Command, args []string) (e
 	// create the localURL
 	o.url = localConfigProvider.LocalURL{
 		Name:      o.urlName,
-		Port:      o.urlPort,
-		Secure:    o.secureURL,
-		Host:      o.host,
-		TLSSecret: o.tlsSecret,
+		Port:      o.portFlag,
+		Secure:    o.secureFlag,
+		Host:      o.hostFlag,
+		TLSSecret: o.tlsSecretFlag,
 		Kind:      urlType,
-		Container: o.container,
-		Protocol:  o.protocol,
-		Path:      o.path,
+		Container: o.containerFlag,
+		Protocol:  o.protocolFlag,
+		Path:      o.pathFlag,
 	}
 
 	// complete the URL
@@ -119,7 +119,7 @@ func (o *CreateOptions) Complete(_ string, cmd *cobra.Command, args []string) (e
 		return err
 	}
 
-	if o.now {
+	if o.nowFlag {
 		prjName := o.Context.LocalConfigProvider.GetNamespace()
 		o.ResolveSrcAndConfigFlags()
 		err = o.ResolveProject(prjName)
@@ -128,13 +128,13 @@ func (o *CreateOptions) Complete(_ string, cmd *cobra.Command, args []string) (e
 		}
 	}
 
-	return
+	return nil
 }
 
 // Validate validates the CreateOptions based on completed values
 func (o *CreateOptions) Validate() (err error) {
-	if !util.CheckOutputFlag(o.OutputFlag) {
-		return fmt.Errorf("given output format %s is not supported", o.OutputFlag)
+	if !util.CheckOutputFlag(o.GetOutputFlag()) {
+		return fmt.Errorf("given output format %s is not supported", o.GetOutputFlag())
 	}
 
 	errorList := make([]string, 0)
@@ -149,25 +149,17 @@ func (o *CreateOptions) Validate() (err error) {
 		errorList = append(errorList, err.Error())
 	}
 
-	if o.Context.LocalConfigInfo.Exists() {
-		if o.now {
-			if err = o.ValidateComponentCreate(); err != nil {
-				errorList = append(errorList, err.Error())
-			}
-		}
-	}
-
 	if len(errorList) > 0 {
 		for i := range errorList {
 			errorList[i] = fmt.Sprintf("\t- %s", errorList[i])
 		}
 		return fmt.Errorf("URL creation failed:\n%s", strings.Join(errorList, "\n"))
 	}
-	return
+	return nil
 }
 
 // Run contains the logic for the odo url create command
-func (o *CreateOptions) Run(cmd *cobra.Command) (err error) {
+func (o *CreateOptions) Run() (err error) {
 
 	// create the URL and write it to the local config
 	err = o.Context.LocalConfigProvider.CreateURL(o.url)
@@ -176,16 +168,11 @@ func (o *CreateOptions) Run(cmd *cobra.Command) (err error) {
 	}
 	log.Successf("URL %s created for component: %v", o.url.Name, o.LocalConfigProvider.GetName())
 
-	if o.now {
+	if o.nowFlag {
 		// if the now flag is specified, push the changes
-		if o.Context.LocalConfigInfo.Exists() {
-			o.LocalConfigInfo = o.Context.LocalConfigInfo
-			err = o.Push()
-		} else {
-			o.CompleteDevfilePath()
-			o.EnvSpecificInfo = o.Context.EnvSpecificInfo
-			err = o.DevfilePush()
-		}
+		o.CompleteDevfilePath()
+		o.EnvSpecificInfo = o.Context.EnvSpecificInfo
+		err = o.DevfilePush()
 		if err != nil {
 			return errors.Wrap(err, "failed to push changes")
 		}
@@ -196,12 +183,12 @@ func (o *CreateOptions) Run(cmd *cobra.Command) (err error) {
 	if log.IsJSON() {
 		u := url.NewURLFromLocalURL(o.url)
 		u.Status.State = url.StateTypeNotPushed
-		if o.now {
+		if o.nowFlag {
 			u.Status.State = url.StateTypePushed
 		}
 		machineoutput.OutputSuccess(u)
 	}
-	return
+	return nil
 }
 
 // NewCmdURLCreate implements the odo url create command.
@@ -218,18 +205,16 @@ func NewCmdURLCreate(name, fullName string) *cobra.Command {
 			genericclioptions.GenericRun(o, cmd, args)
 		},
 	}
-	urlCreateCmd.Flags().IntVarP(&o.urlPort, "port", "", -1, "Port number for the url of the component, required in case of components which expose more than one service port")
+	urlCreateCmd.Flags().IntVarP(&o.portFlag, "port", "", -1, "Port number for the url of the component, required in case of components which expose more than one service port")
+	urlCreateCmd.Flags().StringVar(&o.tlsSecretFlag, "tls-secret", "", "TLS secret name for the url of the component if the user bring their own TLS secret")
+	urlCreateCmd.Flags().StringVarP(&o.hostFlag, "host", "", "", "Cluster IP for this URL")
+	urlCreateCmd.Flags().BoolVar(&o.ingressFlag, "ingress", false, "Create an Ingress instead of Route on OpenShift clusters")
+	urlCreateCmd.Flags().BoolVarP(&o.secureFlag, "secure", "", false, "Create a secure HTTPS URL")
+	urlCreateCmd.Flags().StringVarP(&o.pathFlag, "path", "", "", "path for this URL")
+	urlCreateCmd.Flags().StringVarP(&o.protocolFlag, "protocol", "", string(devfilev1.HTTPEndpointProtocol), "protocol for this URL")
+	urlCreateCmd.Flags().StringVarP(&o.containerFlag, "container", "", "", "container of the endpoint in devfile")
 
-	urlCreateCmd.Flags().StringVar(&o.tlsSecret, "tls-secret", "", "TLS secret name for the url of the component if the user bring their own TLS secret")
-	urlCreateCmd.Flags().StringVarP(&o.host, "host", "", "", "Cluster IP for this URL")
-	urlCreateCmd.Flags().BoolVar(&o.wantIngress, "ingress", false, "Create an Ingress instead of Route on OpenShift clusters")
-	urlCreateCmd.Flags().BoolVarP(&o.secureURL, "secure", "", false, "Create a secure HTTPS URL")
-	urlCreateCmd.Flags().StringVarP(&o.path, "path", "", "", "path for this URL")
-	urlCreateCmd.Flags().StringVarP(&o.protocol, "protocol", "", string(devfilev1.HTTPEndpointProtocol), "protocol for this URL")
-	urlCreateCmd.Flags().StringVarP(&o.container, "container", "", "", "container of the endpoint in devfile")
-	urlCreateCmd.Example = fmt.Sprintf(urlCreateExampleExperimental, fullName)
-
-	genericclioptions.AddNowFlag(urlCreateCmd, &o.now)
+	odoutil.AddNowFlag(urlCreateCmd, &o.nowFlag)
 	o.AddContextFlag(urlCreateCmd)
 	completion.RegisterCommandFlagHandler(urlCreateCmd, "context", completion.FileCompletionHandler)
 

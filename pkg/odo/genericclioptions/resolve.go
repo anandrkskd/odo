@@ -1,73 +1,38 @@
 package genericclioptions
 
 import (
-	"context"
 	"fmt"
 
-	"github.com/openshift/odo/pkg/localConfigProvider"
-	"github.com/openshift/odo/pkg/odo/util"
-	"github.com/spf13/cobra"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	kerrors "k8s.io/apimachinery/pkg/api/errors"
+
+	"github.com/redhat-developer/odo/pkg/component"
+	"github.com/redhat-developer/odo/pkg/localConfigProvider"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/util"
 )
 
 // ResolveAppFlag resolves the app from the flag
-func ResolveAppFlag(command *cobra.Command) string {
-	appFlag := FlagValueIfSet(command, ApplicationFlagName)
+func ResolveAppFlag(cmdline cmdline.Cmdline) string {
+	appFlag := cmdline.FlagValueIfSet(util.ApplicationFlagName)
 	if len(appFlag) > 0 {
 		return appFlag
 	}
-	return DefaultAppName
+	return defaultAppName
 }
 
-// resolveProject resolves project
-func (o *internalCxt) resolveProject(localConfiguration localConfigProvider.LocalConfigProvider) {
+// resolveProjectAndNamespace resolve project in Context and namespace in Kubernetes and OpenShift clients
+func (o *internalCxt) resolveProjectAndNamespace(cmdline cmdline.Cmdline, configProvider localConfigProvider.LocalConfigProvider) error {
 	var namespace string
-	command := o.command
-	projectFlag := FlagValueIfSet(command, ProjectFlagName)
-	if len(projectFlag) > 0 {
-		// if project flag was set, check that the specified project exists and use it
-		project, err := o.Client.GetProject(projectFlag)
-		if err != nil || project == nil {
-			util.LogErrorAndExit(err, "")
-		}
-		namespace = projectFlag
-	} else {
-		namespace = localConfiguration.GetNamespace()
-		if namespace == "" {
-			namespace = o.Client.Namespace
-			if len(namespace) <= 0 {
-				errFormat := "Could not get current project. Please create or set a project\n\t%s project create|set <project_name>"
-				checkProjectCreateOrDeleteOnlyOnInvalidNamespace(command, errFormat)
-			}
-		}
-
-		// check that the specified project exists
-		_, err := o.Client.GetProject(namespace)
-		if err != nil {
-			e1 := fmt.Sprintf("You don't have permission to create or set project '%s' or the project doesn't exist. Please create or set a different project\n\t", namespace)
-			errFormat := fmt.Sprint(e1, "%s project create|set <project_name>")
-			checkProjectCreateOrDeleteOnlyOnInvalidNamespace(command, errFormat)
-		}
-	}
-	o.Client.GetKubeClient().Namespace = namespace
-	o.Client.Namespace = namespace
-	o.Project = namespace
-	if o.KClient != nil {
-		o.KClient.SetNamespace(namespace)
-	}
-}
-
-// resolveNamespace resolves namespace for devfile component
-func (o *internalCxt) resolveNamespace(configProvider localConfigProvider.LocalConfigProvider) {
-	var namespace string
-	command := o.command
-	projectFlag := FlagValueIfSet(command, ProjectFlagName)
+	projectFlag := cmdline.FlagValueIfSet(util.ProjectFlagName)
 	if len(projectFlag) > 0 {
 		// if namespace flag was set, check that the specified namespace exists and use it
-		_, err := o.KClient.GetClient().CoreV1().Namespaces().Get(context.TODO(), projectFlag, metav1.GetOptions{})
+		_, err := o.KClient.GetNamespaceNormal(projectFlag)
+
 		// do not error out when its odo delete -a, so that we let users delete the local config on missing namespace
-		if command.HasParent() && command.Parent().Name() != "project" && !(command.Name() == "delete" && command.Flags().Changed("all")) {
-			util.LogErrorAndExit(err, "")
+		if err != nil {
+			if cmdline.GetParentName() != "project" && !(cmdline.GetName() == "delete" && cmdline.IsFlagSet("all")) {
+				return err
+			}
 		}
 		namespace = projectFlag
 	} else {
@@ -76,54 +41,81 @@ func (o *internalCxt) resolveNamespace(configProvider localConfigProvider.LocalC
 			namespace = o.KClient.GetCurrentNamespace()
 			if len(namespace) <= 0 {
 				errFormat := "Could not get current namespace. Please create or set a namespace\n"
-				checkProjectCreateOrDeleteOnlyOnInvalidNamespace(command, errFormat)
+				err := checkProjectCreateOrDeleteOnlyOnInvalidNamespace(cmdline, errFormat)
+				if err != nil {
+					return err
+				}
 			}
 		}
 
 		// check that the specified namespace exists
-		_, err := o.KClient.GetClient().CoreV1().Namespaces().Get(context.TODO(), namespace, metav1.GetOptions{})
+		_, err := o.KClient.GetNamespaceNormal(namespace)
 		if err != nil {
-			errFormat := fmt.Sprintf("You don't have permission to create or set namespace '%s' or the namespace doesn't exist. Please create or set a different namespace\n\t", namespace)
-			// errFormat := fmt.Sprint(e1, "%s project create|set <project_name>")
-			checkProjectCreateOrDeleteOnlyOnInvalidNamespaceNoFmt(command, errFormat)
-		}
-	}
-	o.Client.Namespace = namespace
-	o.Client.GetKubeClient().Namespace = namespace
-	o.KClient.SetNamespace(namespace)
-	o.Project = namespace
-}
+			var errFormat string
+			if kerrors.IsForbidden(err) {
+				errFormat = "You are currently not logged in into the cluster. Use `odo login` first to perform any operation on cluster"
+			} else {
+				errFormat = fmt.Sprintf("You don't have permission to create or set namespace %q or the namespace doesn't exist. Please create or set a different namespace\n\t", namespace)
+			}
 
-// resolveApp resolves the app
-func (o *internalCxt) resolveApp(createAppIfNeeded bool, localConfiguration localConfigProvider.LocalConfigProvider) {
-	var app string
-	command := o.command
-	appFlag := FlagValueIfSet(command, ApplicationFlagName)
-	if len(appFlag) > 0 {
-		app = appFlag
-	} else {
-		app = localConfiguration.GetApplication()
-		if app == "" {
-			if createAppIfNeeded {
-				app = DefaultAppName
+			// errFormat := fmt.Sprint(e1, "%s project create|set <project_name>")
+			err = checkProjectCreateOrDeleteOnlyOnInvalidNamespaceNoFmt(cmdline, errFormat)
+			if err != nil {
+				return err
 			}
 		}
 	}
-	o.Application = app
+	o.KClient.SetNamespace(namespace)
+	o.project = namespace
+	return nil
+}
+
+// resolveApp resolves the app
+// If `--app` flag is used, return its value
+// Or If app is set in envfile, return its value
+// Or if createAppIfNeeded, returns the default app name
+func resolveApp(cmdline cmdline.Cmdline, localConfiguration localConfigProvider.LocalConfigProvider, createAppIfNeeded bool) string {
+	appFlag := cmdline.FlagValueIfSet(util.ApplicationFlagName)
+	if len(appFlag) > 0 {
+		return appFlag
+	}
+
+	app := localConfiguration.GetApplication()
+	if app == "" && createAppIfNeeded {
+		app = defaultAppName
+	}
+	return app
 }
 
 // resolveComponent resolves component
-func (o *internalCxt) resolveAndSetComponent(command *cobra.Command, localConfiguration localConfigProvider.LocalConfigProvider) string {
-	var cmp string
-	cmpFlag := FlagValueIfSet(command, ComponentFlagName)
-	if len(cmpFlag) == 0 {
-		// retrieve the current component if it exists if we didn't set the component flag
-		cmp = localConfiguration.GetName()
-	} else {
-		// if flag is set, check that the specified component exists
-		o.checkComponentExistsOrFail(cmpFlag)
-		cmp = cmpFlag
+// If `--component` flag is used, return its value
+// Or Return the value in envfile
+func resolveComponent(cmdline cmdline.Cmdline, localConfiguration localConfigProvider.LocalConfigProvider) string {
+	cmpFlag := cmdline.FlagValueIfSet(util.ComponentFlagName)
+	if len(cmpFlag) > 0 {
+		return cmpFlag
 	}
-	o.cmp = cmp
-	return cmp
+
+	return localConfiguration.GetName()
+}
+
+func resolveProject(cmdline cmdline.Cmdline, localConfiguration localConfigProvider.LocalConfigProvider) string {
+	projectFlag := cmdline.FlagValueIfSet(util.ProjectFlagName)
+	if projectFlag != "" {
+		return projectFlag
+	}
+	return localConfiguration.GetNamespace()
+}
+
+// checkComponentExistsOrFail checks if the specified component exists with the given context and returns error if not.
+// KClient, component and application should have been set before to call this method
+func (o *internalCxt) checkComponentExistsOrFail() error {
+	exists, err := component.Exists(o.KClient, o.component, o.application)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("Component %v does not exist in application %s", o.component, o.application)
+	}
+	return nil
 }

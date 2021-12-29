@@ -3,7 +3,7 @@ package devfile
 import (
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
-	"github.com/openshift/odo/tests/helper"
+	"github.com/redhat-developer/odo/tests/helper"
 	"github.com/tidwall/gjson"
 )
 
@@ -30,7 +30,7 @@ var _ = Describe("odo devfile env command tests", func() {
 
 	When("creating a component", func() {
 		BeforeEach(func() {
-			helper.Cmd("odo", "create", "nodejs", "acomponentname", "--project", commonVar.Project).ShouldPass()
+			helper.Cmd("odo", "create", "acomponentname", "--project", commonVar.Project, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile-registry.yaml")).ShouldPass()
 		})
 
 		It("Should fail to set and unset an invalid parameter", func() {

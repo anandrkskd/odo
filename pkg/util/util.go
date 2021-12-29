@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"fmt"
+	"hash/adler32"
 	"io"
 	"io/ioutil"
 	"math/big"
@@ -34,8 +35,8 @@ import (
 	"github.com/gobwas/glob"
 	"github.com/gregjones/httpcache"
 	"github.com/gregjones/httpcache/diskcache"
-	"github.com/openshift/odo/pkg/testingutil/filesystem"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/testingutil/filesystem"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	kvalidation "k8s.io/apimachinery/pkg/util/validation"
@@ -56,9 +57,8 @@ var httpCacheDir = filepath.Join(os.TempDir(), "odohttpcache")
 
 var letterRunes = []rune("abcdefghijklmnopqrstuvwxyz")
 
-// 63 is the max length of a DeploymentConfig in Openshift and we also have to take into account
-// that each component also gets a volume that uses the component name suffixed with -s2idata
-const maxAllowedNamespacedStringLength = 63 - len("-s2idata") - 1
+// 63 is the max length of a DeploymentConfig in Openshift
+const maxAllowedNamespacedStringLength = 63
 
 // This value can be provided to set a seperate directory for users 'homedir' resolution
 // note for mocking purpose ONLY
@@ -476,7 +476,7 @@ func FetchResourceQuantity(resourceType corev1.ResourceName, min string, max str
 
 // CheckPathExists checks if a path exists or not
 func CheckPathExists(path string) bool {
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
+	if _, err := filesystem.Get().Stat(path); !os.IsNotExist(err) {
 		// path to file does exist
 		return true
 	}
@@ -1344,9 +1344,8 @@ func copyFileWithFs(src, dst string, fs filesystem.Filesystem) error {
 		return err
 	}
 	defer func() {
-		err := srcfd.Close()
-		if err != nil {
-			klog.V(4).Infof("err occurred while closing file: %v", err)
+		if e := srcfd.Close(); e != nil {
+			klog.V(4).Infof("err occurred while closing file: %v", e)
 		}
 	}()
 
@@ -1355,9 +1354,8 @@ func copyFileWithFs(src, dst string, fs filesystem.Filesystem) error {
 		return err
 	}
 	defer func() {
-		err := dstfd.Close()
-		if err != nil {
-			klog.V(4).Infof("err occurred while closing file: %v", err)
+		if e := dstfd.Close(); e != nil {
+			klog.V(4).Infof("err occurred while closing file: %v", e)
 		}
 	}()
 
@@ -1594,4 +1592,22 @@ func GetGitOriginPath(path string) string {
 		}
 	}
 	return ""
+}
+
+// BoolPtr returns pointer to passed boolean
+func GetBoolPtr(b bool) *bool {
+	return &b
+}
+
+// SafeGetBool returns the value of the bool pointer, or false if the pointer is nil
+func SafeGetBool(b *bool) bool {
+	if b == nil {
+		return false
+	}
+	return *b
+}
+
+// GetAdler32Value returns an adler32 hash of a string on 8 hexadecimal characters
+func GetAdler32Value(s string) string {
+	return fmt.Sprintf("%08x", adler32.Checksum([]byte(s)))
 }

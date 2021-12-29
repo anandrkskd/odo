@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 
 	devfilepkg "github.com/devfile/api/v2/pkg/devfile"
-	"github.com/openshift/odo/pkg/component"
-	"github.com/openshift/odo/tests/helper"
+	"github.com/redhat-developer/odo/pkg/component"
+	"github.com/redhat-developer/odo/tests/helper"
 	"github.com/tidwall/gjson"
 
 	. "github.com/onsi/ginkgo"
@@ -32,9 +32,8 @@ var _ = Describe("odo list with devfile", func() {
 	When("a component created in 'app' application", func() {
 
 		BeforeEach(func() {
-			helper.Cmd("odo", "create", "nodejs", "--project", commonVar.Project, cmpName).ShouldPass()
+			helper.Cmd("odo", "create", "--project", commonVar.Project, cmpName, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile.yaml")).ShouldPass()
 			helper.CopyExample(filepath.Join("source", "devfiles", "nodejs", "project"), commonVar.Context)
-			helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "nodejs", "devfile.yaml"), filepath.Join(commonVar.Context, "devfile.yaml"))
 
 		})
 
@@ -63,9 +62,8 @@ var _ = Describe("odo list with devfile", func() {
 				cmpName2 = helper.RandString(6)
 				appName = helper.RandString(6)
 
-				helper.Cmd("odo", "create", "nodejs", "--project", commonVar.Project, "--app", appName, "--context", context2, cmpName2).ShouldPass()
+				helper.Cmd("odo", "create", "--project", commonVar.Project, "--app", appName, "--context", context2, cmpName2, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile.yaml")).ShouldPass()
 				helper.CopyExample(filepath.Join("source", "devfiles", "nodejs", "project"), context2)
-				helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "nodejs", "devfile.yaml"), filepath.Join(context2, "devfile.yaml"))
 			})
 
 			AfterEach(func() {
@@ -116,7 +114,7 @@ var _ = Describe("odo list with devfile", func() {
 	})
 	Context("devfile has missing metadata", func() {
 		// Note: We will be using SpringBoot example here because it helps to distinguish between language and projectType.
-		// In terms of SpringBoot, spring is the projectType and java is the language; see https://github.com/openshift/odo/issues/4815
+		// In terms of SpringBoot, spring is the projectType and java is the language; see https://github.com/redhat-developer/odo/issues/4815
 
 		var metadata devfilepkg.DevfileMetadata
 

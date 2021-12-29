@@ -38,6 +38,8 @@ type LocalStorage struct {
 	Name string `yaml:"Name,omitempty"`
 	// Size of the storage
 	Size string `yaml:"Size,omitempty"`
+	// Boolean indicating if the volume should be ephemeral. A nil pointer indicates to use the default behaviour
+	Ephemeral *bool `yaml:"Ephemeral,omitempty"`
 	// Path of the storage to which it will be mounted on the container
 	Path string `yaml:"Path,omitempty"`
 	// Container is the container name on which this storage is mounted
@@ -50,7 +52,7 @@ type LocalContainer struct {
 }
 
 // LocalConfigProvider is an interface which all local config providers need to implement
-// currently for openshift there is localConfigInfo and for devfile its EnvInfo + devfile.yaml
+// currently implemented by EnvInfo
 type LocalConfigProvider interface {
 	GetApplication() string
 	GetName() string

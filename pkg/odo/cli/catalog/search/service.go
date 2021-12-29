@@ -3,9 +3,10 @@ package search
 import (
 	"fmt"
 
-	"github.com/openshift/odo/pkg/odo/cli/catalog/util"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
 	olm "github.com/operator-framework/api/pkg/operators/v1alpha1"
+	"github.com/redhat-developer/odo/pkg/odo/cli/catalog/util"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
 	"github.com/spf13/cobra"
 )
 
@@ -16,10 +17,14 @@ var serviceExample = `  # Search for a service
 
 // SearchServiceOptions encapsulates the options for the odo catalog describe service command
 type SearchServiceOptions struct {
-	searchTerm string
-	// generic context options common to all commands
-	csvs *olm.ClusterServiceVersionList
+	// Context
 	*genericclioptions.Context
+
+	// Parameters
+	searchTerm string
+
+	// list of clusterserviceversions (installed by Operators)
+	csvs *olm.ClusterServiceVersionList
 }
 
 // NewSearchServiceOptions creates a new SearchServiceOptions instance
@@ -28,34 +33,36 @@ func NewSearchServiceOptions() *SearchServiceOptions {
 }
 
 // Complete completes SearchServiceOptions after they've been created
-func (o *SearchServiceOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	o.Context, err = genericclioptions.NewContext(cmd)
+func (o *SearchServiceOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	o.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline))
 	if err != nil {
 		return err
 	}
+
 	o.searchTerm = args[0]
+
 	o.csvs, err = o.KClient.SearchClusterServiceVersionList(o.searchTerm)
 	if err != nil {
 		return fmt.Errorf("unable to list services because Operator Hub is not enabled in your cluster: %v", err)
 	}
 
-	return err
+	return nil
 }
 
 // Validate validates the SearchServiceOptions based on completed values
-func (o *SearchServiceOptions) Validate() (err error) {
+func (o *SearchServiceOptions) Validate() error {
 	if len(o.csvs.Items) == 0 {
 		return fmt.Errorf("no service matched the query: %s", o.searchTerm)
 	}
-	return
+	return nil
 }
 
 // Run contains the logic for the command associated with SearchServiceOptions
-func (o *SearchServiceOptions) Run(cmd *cobra.Command) (err error) {
+func (o *SearchServiceOptions) Run() error {
 	if len(o.csvs.Items) > 0 {
 		util.DisplayClusterServiceVersions(o.csvs)
 	}
-	return
+	return nil
 }
 
 // NewCmdCatalogSearchService implements the odo catalog search service command

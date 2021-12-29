@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openshift/odo/pkg/util"
+	"github.com/redhat-developer/odo/pkg/util"
 
-	"github.com/openshift/odo/tests/helper"
+	"github.com/redhat-developer/odo/tests/helper"
 
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
@@ -146,7 +146,7 @@ func OdoWatchWithDebug(odoV2Watch OdoV2Watch, context, flag string) {
 				// 400 response expected because the endpoint expects a websocket request and we are doing a HTTP GET
 				// We are just using this to validate if nodejs agent is listening on the other side
 				helper.HttpWaitForWithStatus("http://localhost:"+freePort, "WebSockets request was expected", 12, 5, 400)
-
+				stopChannel <- true
 				return true
 			}
 
@@ -250,7 +250,7 @@ func DeleteLocalConfig(args ...string) {
 // in Devfile Component list
 func VerifyCatalogListComponent(output string, cmpName []string) error {
 	var data map[string]interface{}
-	listItems := []string{"devfileItems"}
+	listItems := []string{"items"}
 
 	if err := json.Unmarshal([]byte(output), &data); err != nil {
 		return err

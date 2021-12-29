@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/openshift/odo/pkg/machineoutput"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -100,7 +100,7 @@ func (pw *podWatcher) startWatchThread(adapter *Adapter) {
 			klog.V(4).Infof("Attempting to acquire watch, attempt #%d", watchAttempts)
 
 			var err error
-			w, err = adapter.Client.GetKubeClient().KubeClient.CoreV1().Pods(adapter.Client.Namespace).Watch(context.TODO(), metav1.ListOptions{})
+			w, err = adapter.Client.GetClient().CoreV1().Pods(adapter.Client.GetCurrentNamespace()).Watch(context.TODO(), metav1.ListOptions{})
 
 			if err != nil || w == nil {
 

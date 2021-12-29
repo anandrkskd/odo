@@ -3,12 +3,13 @@ package url
 import (
 	"fmt"
 
-	"github.com/openshift/odo/pkg/log"
-	clicomponent "github.com/openshift/odo/pkg/odo/cli/component"
-	"github.com/openshift/odo/pkg/odo/cli/ui"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	"github.com/openshift/odo/pkg/odo/util/completion"
-	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/log"
+	clicomponent "github.com/redhat-developer/odo/pkg/odo/cli/component"
+	"github.com/redhat-developer/odo/pkg/odo/cli/ui"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/odo/util/completion"
 	"github.com/spf13/cobra"
 	ktemplates "k8s.io/kubectl/pkg/util/templates"
 )
@@ -25,10 +26,15 @@ var (
 
 // DeleteOptions encapsulates the options for the odo url delete command
 type DeleteOptions struct {
+	// Push context
 	*clicomponent.PushOptions
-	urlName            string
-	urlForceDeleteFlag bool
-	now                bool
+
+	// Parameters
+	urlName string
+
+	// Flags
+	forceFlag bool
+	nowFlag   bool
 }
 
 // NewURLDeleteOptions creates a new DeleteOptions instance
@@ -37,16 +43,15 @@ func NewURLDeleteOptions() *DeleteOptions {
 }
 
 // Complete completes DeleteOptions after they've been Deleted
-func (o *DeleteOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	o.Context, err = genericclioptions.New(genericclioptions.CreateParameters{
-		Cmd:              cmd,
-		DevfilePath:      o.DevfilePath,
-		ComponentContext: o.GetComponentContext(),
-	})
+func (o *DeleteOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	o.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline).NeedDevfile(o.GetComponentContext()))
+	if err != nil {
+		return err
+	}
 
 	o.urlName = args[0]
 
-	if o.now {
+	if o.nowFlag {
 		prjName := o.LocalConfigProvider.GetNamespace()
 		o.ResolveSrcAndConfigFlags()
 		err = o.ResolveProject(prjName)
@@ -55,8 +60,7 @@ func (o *DeleteOptions) Complete(name string, cmd *cobra.Command, args []string)
 		}
 	}
 
-	return
-
+	return nil
 }
 
 // Validate validates the DeleteOptions based on completed values
@@ -68,23 +72,12 @@ func (o *DeleteOptions) Validate() (err error) {
 	if url == nil {
 		return fmt.Errorf("the URL %s does not exist within the component %s", o.urlName, o.LocalConfigProvider.GetName())
 	}
-
-	if o.LocalConfigInfo.Exists() {
-		if o.now {
-			o.LocalConfigInfo = o.Context.LocalConfigInfo
-			err = o.ValidateComponentCreate()
-			if err != nil {
-				return err
-			}
-		}
-	}
-
-	return
+	return nil
 }
 
 // Run contains the logic for the odo url delete command
-func (o *DeleteOptions) Run(cmd *cobra.Command) (err error) {
-	if o.urlForceDeleteFlag || ui.Proceed(fmt.Sprintf("Are you sure you want to delete the url %v", o.urlName)) {
+func (o *DeleteOptions) Run() (err error) {
+	if o.forceFlag || ui.Proceed(fmt.Sprintf("Are you sure you want to delete the url %v", o.urlName)) {
 		err := o.LocalConfigProvider.DeleteURL(o.urlName)
 		if err != nil {
 			return nil
@@ -93,19 +86,12 @@ func (o *DeleteOptions) Run(cmd *cobra.Command) (err error) {
 
 		log.Successf("URL %s removed from component %s", o.urlName, o.LocalConfigProvider.GetName())
 
-		if o.now {
-			if o.LocalConfigInfo.Exists() {
-				err = o.Push()
-				if err != nil {
-					return errors.Wrap(err, "failed to push changes")
-				}
-			} else {
-				o.CompleteDevfilePath()
-				o.EnvSpecificInfo = o.Context.EnvSpecificInfo
-				err = o.DevfilePush()
-				if err != nil {
-					return err
-				}
+		if o.nowFlag {
+			o.CompleteDevfilePath()
+			o.EnvSpecificInfo = o.Context.EnvSpecificInfo
+			err = o.DevfilePush()
+			if err != nil {
+				return err
 			}
 			log.Italic("\nTo delete the URL on the cluster, please use `odo push`")
 		}
@@ -129,10 +115,10 @@ func NewCmdURLDelete(name, fullName string) *cobra.Command {
 		},
 		Example: fmt.Sprintf(urlDeleteExample, fullName),
 	}
-	urlDeleteCmd.Flags().BoolVarP(&o.urlForceDeleteFlag, "force", "f", false, "Delete url without prompting")
+	urlDeleteCmd.Flags().BoolVarP(&o.forceFlag, "force", "f", false, "Delete url without prompting")
 
 	o.AddContextFlag(urlDeleteCmd)
-	genericclioptions.AddNowFlag(urlDeleteCmd, &o.now)
+	odoutil.AddNowFlag(urlDeleteCmd, &o.nowFlag)
 	completion.RegisterCommandHandler(urlDeleteCmd, completion.URLCompletionHandler)
 	completion.RegisterCommandFlagHandler(urlDeleteCmd, "context", completion.FileCompletionHandler)
 

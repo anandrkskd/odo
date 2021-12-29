@@ -4,12 +4,12 @@ import (
 	"io"
 
 	devfilev1 "github.com/devfile/api/v2/pkg/apis/workspaces/v1alpha2"
-	"github.com/openshift/odo/pkg/machineoutput"
+	"github.com/redhat-developer/odo/pkg/kclient"
+	"github.com/redhat-developer/odo/pkg/machineoutput"
 
-	"github.com/openshift/odo/pkg/devfile/adapters/common"
-	"github.com/openshift/odo/pkg/devfile/adapters/kubernetes/component"
-	"github.com/openshift/odo/pkg/occlient"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/devfile/adapters/common"
+	"github.com/redhat-developer/odo/pkg/devfile/adapters/kubernetes/component"
 )
 
 // Adapter maps Devfiles to Kubernetes resources and actions
@@ -22,7 +22,7 @@ type KubernetesContext struct {
 }
 
 // New instantiates a kubernetes adapter
-func New(adapterContext common.AdapterContext, client occlient.Client) Adapter {
+func New(adapterContext common.AdapterContext, client kclient.ClientInterface) Adapter {
 
 	compAdapter := component.New(adapterContext, client)
 
@@ -40,6 +40,14 @@ func (k Adapter) Push(parameters common.PushParameters) error {
 	}
 
 	return nil
+}
+
+func (k Adapter) Deploy() error {
+	return k.componentAdapter.Deploy()
+}
+
+func (k Adapter) UnDeploy() error {
+	return k.componentAdapter.UnDeploy()
 }
 
 // CheckSupervisordCommandStatus calls the component adapter's CheckSupervisordCommandStatus
@@ -106,4 +114,12 @@ func (k Adapter) StartContainerStatusWatch() {
 // StartSupervisordCtlStatusWatch outputs supervisord program status changes to the console, as used by the status command
 func (k Adapter) StartSupervisordCtlStatusWatch() {
 	k.componentAdapter.StartSupervisordCtlStatusWatch()
+}
+
+func (k Adapter) ApplyComponent(component string) error {
+	return k.componentAdapter.ApplyComponent(component)
+}
+
+func (k Adapter) UnApplyComponent(component string) error {
+	return k.componentAdapter.UnApplyComponent(component)
 }

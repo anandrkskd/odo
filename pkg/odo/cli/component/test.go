@@ -2,17 +2,17 @@ package component
 
 import (
 	"fmt"
-	"path/filepath"
 
-	"github.com/openshift/odo/pkg/devfile"
-	appCmd "github.com/openshift/odo/pkg/odo/cli/application"
-	"github.com/openshift/odo/pkg/util"
+	"github.com/redhat-developer/odo/pkg/devfile"
+	appCmd "github.com/redhat-developer/odo/pkg/odo/cli/application"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/util"
 
 	devfileParser "github.com/devfile/library/pkg/devfile/parser"
-	projectCmd "github.com/openshift/odo/pkg/odo/cli/project"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	odoutil "github.com/openshift/odo/pkg/odo/util"
-	"github.com/openshift/odo/pkg/odo/util/completion"
+	projectCmd "github.com/redhat-developer/odo/pkg/odo/cli/project"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/odo/util/completion"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -22,12 +22,16 @@ const TestRecommendedCommandName = "test"
 
 // TestOptions encapsulates the options for the odo command
 type TestOptions struct {
-	commandName      string
-	componentContext string
-	devfilePath      string
-	show             bool
-	devObj           devfileParser.DevfileObj
+	// Context
 	*genericclioptions.Context
+
+	// Flags
+	testCommandFlag string
+	contextFlag     string
+	showLogFlag     bool
+
+	// devfile content
+	devObj devfileParser.DevfileObj
 }
 
 var testExample = templates.Examples(`
@@ -45,20 +49,19 @@ func NewTestOptions() *TestOptions {
 }
 
 // Complete completes TestOptions after they've been created
-func (to *TestOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	to.devfilePath = filepath.Join(to.componentContext, DevfilePath)
-	to.Context, err = genericclioptions.NewDevfileContext(cmd)
+func (to *TestOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	to.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline).NeedDevfile(to.contextFlag))
 	return
 }
 
 // Validate validates the TestOptions based on completed values
 func (to *TestOptions) Validate() (err error) {
 
-	if !util.CheckPathExists(to.devfilePath) {
+	if !util.CheckPathExists(to.Context.GetDevfilePath()) {
 		return fmt.Errorf("unable to find devfile, odo test command is only supported by devfile components")
 	}
 
-	devObj, err := devfile.ParseFromFile(to.devfilePath)
+	devObj, err := devfile.ParseAndValidateFromFile(to.Context.GetDevfilePath())
 	if err != nil {
 		return err
 	}
@@ -67,7 +70,7 @@ func (to *TestOptions) Validate() (err error) {
 }
 
 // Run contains the logic for the odo command
-func (to *TestOptions) Run(cmd *cobra.Command) (err error) {
+func (to *TestOptions) Run() (err error) {
 	return to.RunTestCommand()
 }
 
@@ -88,10 +91,10 @@ func NewCmdTest(name, fullName string) *cobra.Command {
 	// Add a defined annotation in order to appear in the help menu
 	testCmd.Annotations = map[string]string{"command": "main"}
 	testCmd.SetUsageTemplate(odoutil.CmdUsageTemplate)
-	testCmd.Flags().StringVar(&to.commandName, "test-command", "", "Devfile Test Command to execute")
-	testCmd.Flags().BoolVar(&to.show, "show-log", false, "If enabled, logs will be shown when running the test command")
+	testCmd.Flags().StringVar(&to.testCommandFlag, "test-command", "", "Devfile Test Command to execute")
+	testCmd.Flags().BoolVar(&to.showLogFlag, "show-log", false, "If enabled, logs will be shown when running the test command")
 	//Adding `--context` flag
-	genericclioptions.AddContextFlag(testCmd, &to.componentContext)
+	odoutil.AddContextFlag(testCmd, &to.contextFlag)
 	//Adding `--project` flag
 	projectCmd.AddProjectFlag(testCmd)
 	// Adding `--app` flag

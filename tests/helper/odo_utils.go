@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	devfilepkg "github.com/devfile/api/v2/pkg/devfile"
-	"github.com/openshift/odo/pkg/devfile"
+	"github.com/redhat-developer/odo/pkg/devfile"
 
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
@@ -127,7 +127,7 @@ func DeleteProject(projectName string) {
 
 // GetMetadataFromDevfile retrieves the metadata from devfile
 func GetMetadataFromDevfile(devfilePath string) devfilepkg.DevfileMetadata {
-	devObj, err := devfile.ParseFromFile(devfilePath)
+	devObj, err := devfile.ParseAndValidateFromFile(devfilePath)
 	Expect(err).ToNot(HaveOccurred())
 	return devObj.Data.GetMetadata()
 }

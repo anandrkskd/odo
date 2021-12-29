@@ -8,7 +8,7 @@ import (
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 
-	"github.com/openshift/odo/tests/helper"
+	"github.com/redhat-developer/odo/tests/helper"
 )
 
 var _ = Describe("odo link and unlink command tests", func() {
@@ -19,7 +19,7 @@ var _ = Describe("odo link and unlink command tests", func() {
 		commonVar = helper.CommonBeforeEach()
 		// wait until timeout(sec) for odo to see all the operators installed by setup script in the namespace
 		odoArgs := []string{"catalog", "list", "services"}
-		operator := "service-binding-operator"
+		operator := "redis-operator"
 		helper.WaitForCmdOut("odo", odoArgs, 5, true, func(output string) bool {
 			return strings.Contains(output, operator)
 		})
@@ -63,7 +63,7 @@ var _ = Describe("odo link and unlink command tests", func() {
 		// createAndPush: creates component, a URL for it and deploys it
 		var createAndPush = func(compType string, compName string, contextDir string) {
 			helper.CopyExample(filepath.Join("source", compType), contextDir)
-			helper.Cmd("odo", "create", compType, compName, "--context", contextDir, "--project", commonVar.Project).ShouldPass()
+			helper.Cmd("odo", "create", compName, "--context", contextDir, "--project", commonVar.Project, "--devfile", helper.GetExamplePath("source", "devfiles", compType, "devfile-registry.yaml")).ShouldPass()
 			helper.Cmd("odo", "url", "create", "--port", "8080", "--context", contextDir).ShouldPass()
 			helper.Cmd("odo", "push", "--context", contextDir).ShouldPass()
 		}
@@ -120,7 +120,7 @@ var _ = Describe("odo link and unlink command tests", func() {
 				})
 
 				It("should successfully delete component after linked component is deleted", func() {
-					// Testing: https://github.com/openshift/odo/issues/2355
+					// Testing: https://github.com/redhat-developer/odo/issues/2355
 					helper.Cmd("odo", "delete", "-f", "--context", backendContext).ShouldPass()
 					helper.Cmd("odo", "delete", "-f", "--context", frontendContext).ShouldPass()
 				})

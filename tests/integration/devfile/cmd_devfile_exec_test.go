@@ -3,7 +3,7 @@ package devfile
 import (
 	"path/filepath"
 
-	"github.com/openshift/odo/tests/helper"
+	"github.com/redhat-developer/odo/tests/helper"
 
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
@@ -28,9 +28,8 @@ var _ = Describe("odo devfile exec command tests", func() {
 	When("a component is created", func() {
 
 		BeforeEach(func() {
-			helper.Cmd("odo", "create", "nodejs", cmpName, "--context", commonVar.Context).ShouldPass()
+			helper.Cmd("odo", "create", cmpName, "--context", commonVar.Context, "--devfile", helper.GetExamplePath("source", "devfiles", "nodejs", "devfile.yaml")).ShouldPass()
 			helper.CopyExample(filepath.Join("source", "devfiles", "nodejs", "project"), commonVar.Context)
-			helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "nodejs", "devfile.yaml"), filepath.Join(commonVar.Context, "devfile.yaml"))
 
 		})
 
@@ -44,7 +43,7 @@ var _ = Describe("odo devfile exec command tests", func() {
 				Expect(err).To(ContainSubstring("unknown flag: --devfile"))
 			})
 
-			// TODO(feloy): Uncomment when https://github.com/openshift/odo/issues/5012 is fixed
+			// TODO(feloy): Uncomment when https://github.com/redhat-developer/odo/issues/5012 is fixed
 			//	By("exec from a context with no component", func() {
 			//		err := helper.Cmd("odo", "exec", "--context", "/tmp", "--", "touch", "/projects/blah.js").ShouldFail().Err()
 			//		Expect(err).To(ContainSubstring("the current directory does not contain an odo component"))
@@ -69,7 +68,7 @@ var _ = Describe("odo devfile exec command tests", func() {
 			})
 
 			It("should error out when an invalid command is given by the user", func() {
-				output := helper.Cmd("odo", "exec", "--context", commonVar.Context, "--", "invalidCommand").ShouldFail().Out()
+				output := helper.Cmd("odo", "exec", "--context", commonVar.Context, "--", "invalidCommand").ShouldFail().Err()
 				Expect(output).To(ContainSubstring("executable file not found in $PATH"))
 			})
 		})

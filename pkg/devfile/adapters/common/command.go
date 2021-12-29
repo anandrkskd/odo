@@ -9,12 +9,14 @@ import (
 	"github.com/devfile/library/pkg/devfile/parser/data"
 	parsercommon "github.com/devfile/library/pkg/devfile/parser/data/v2/common"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/util"
 	"k8s.io/klog"
 )
 
 // command encapsulates a command meant to be executed either directly or as part of a composite
 type command interface {
 	Execute(show bool) error
+	UnExecute() error
 }
 
 // New returns a new command implementation based on the specified devfile command and the known commands
@@ -34,12 +36,14 @@ func New(devfile devfilev1.Command, knowCommands map[string]devfilev1.Command, e
 				return nil, fmt.Errorf("composite command %q has command %v not found in devfile", cmd, devfile)
 			}
 		}
-		if composite.Parallel {
+		if util.SafeGetBool(composite.Parallel) {
 			return newParallelCompositeCommand(components...), nil
 		}
 		return newCompositeCommand(components...), nil
+	} else if devfile.Exec != nil {
+		return newExecCommand(devfile, executor)
 	} else {
-		return newSimpleCommand(devfile, executor)
+		return newApplyCommand(devfile, executor)
 	}
 }
 
@@ -69,7 +73,7 @@ func getCommandFromDevfile(data data.DevfileData, groupType devfilev1.CommandGro
 	for _, command := range commands {
 		cmdGroup := parsercommon.GetGroup(command)
 		if cmdGroup != nil && cmdGroup.Kind == groupType {
-			if cmdGroup.IsDefault {
+			if util.SafeGetBool(cmdGroup.IsDefault) {
 				return command, nil
 			} else if reflect.DeepEqual(onlyCommand, devfilev1.Command{}) {
 				// return the only remaining command for the group if there is no default command
@@ -147,6 +151,11 @@ func GetRunCommand(data data.DevfileData, devfileRunCmd string) (runCommand devf
 // GetTestCommand iterates through the components in the devfile and returns the test command
 func GetTestCommand(data data.DevfileData, devfileTestCmd string) (runCommand devfilev1.Command, err error) {
 	return getCommand(data, devfileTestCmd, devfilev1.TestCommandGroupKind)
+}
+
+// GetDeployCommand iterates through the components in the devfile and returns the deploy command
+func GetDeployCommand(data data.DevfileData, devfileDeployCmd string) (deployCommand devfilev1.Command, err error) {
+	return getCommand(data, devfileDeployCmd, devfilev1.DeployCommandGroupKind)
 }
 
 // ValidateAndGetPushDevfileCommands validates the build and the run command,

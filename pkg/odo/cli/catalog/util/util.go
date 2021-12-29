@@ -6,9 +6,9 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/openshift/odo/pkg/catalog"
-	"github.com/openshift/odo/pkg/log"
 	olm "github.com/operator-framework/api/pkg/operators/v1alpha1"
+	"github.com/redhat-developer/odo/pkg/catalog"
+	"github.com/redhat-developer/odo/pkg/log"
 )
 
 // DisplayServices displays the specified services
@@ -31,19 +31,6 @@ func DisplayComponents(components []string) {
 		fmt.Fprintln(w, component)
 	}
 	w.Flush()
-}
-
-// FilterHiddenComponents filters out components that should be hidden from the specified list
-func FilterHiddenComponents(input []catalog.ComponentType) []catalog.ComponentType {
-	inputLength := len(input)
-	filteredComponents := make([]catalog.ComponentType, 0, inputLength)
-	for _, component := range input {
-		// we keep the image if it has tags that are no hidden
-		if len(component.Spec.NonHiddenTags) > 0 {
-			filteredComponents = append(filteredComponents, component)
-		}
-	}
-	return filteredComponents
 }
 
 // DisplayClusterServiceVersions displays installed Operators in a human friendly manner

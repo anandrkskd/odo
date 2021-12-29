@@ -3,10 +3,15 @@ package kclient
 import (
 	"io"
 
+	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/util/intstr"
+
 	"github.com/go-openapi/spec"
-	"github.com/openshift/odo/pkg/log"
-	"github.com/openshift/odo/pkg/unions"
+	projectv1 "github.com/openshift/api/project/v1"
+	routev1 "github.com/openshift/api/route/v1"
 	olm "github.com/operator-framework/api/pkg/operators/v1alpha1"
+	"github.com/redhat-developer/odo/pkg/log"
+	"github.com/redhat-developer/odo/pkg/unions"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -32,7 +37,7 @@ type ClientInterface interface {
 	UpdateDeployment(deploy appsv1.Deployment) (*appsv1.Deployment, error)
 	ApplyDeployment(deploy appsv1.Deployment) (*appsv1.Deployment, error)
 	DeleteDeployment(labels map[string]string) error
-	CreateDynamicResource(exampleCustomResource map[string]interface{}, ownerReferences []metav1.OwnerReference, group, version, resource string) error
+	CreateDynamicResource(exampleCustomResource unstructured.Unstructured, gvr *meta.RESTMapping) error
 	ListDynamicResource(group, version, resource string) (*unstructured.UnstructuredList, error)
 	GetDynamicResource(group, version, resource, name string) (*unstructured.Unstructured, error)
 	UpdateDynamicResource(group, version, resource, name string, u *unstructured.Unstructured) error
@@ -40,7 +45,6 @@ type ClientInterface interface {
 	LinkSecret(secretName, componentName, applicationName string) error
 	UnlinkSecret(secretName, componentName, applicationName string) error
 	GetDeploymentLabelValues(label string, selector string) ([]string, error)
-	GetDeploymentConfigsFromSelector(selector string) ([]appsv1.Deployment, error)
 	GetDeploymentAPIVersion() (metav1.GroupVersionResource, error)
 	IsDeploymentExtensionsV1Beta1() (bool, error)
 
@@ -71,10 +75,14 @@ type ClientInterface interface {
 	SetNamespace(ns string)
 	GetNamespaces() ([]string, error)
 	GetNamespace(name string) (*corev1.Namespace, error)
+	GetNamespaceNormal(name string) (*corev1.Namespace, error)
 	CreateNamespace(name string) (*corev1.Namespace, error)
 	DeleteNamespace(name string, wait bool) error
 	SetCurrentNamespace(namespace string) error
 	WaitForServiceAccountInNamespace(namespace, serviceAccountName string) error
+
+	// oc_server.go
+	GetServerVersion() (*ServerInfo, error)
 
 	// operators.go
 	IsServiceBindingSupported() (bool, error)
@@ -87,6 +95,9 @@ type ClientInterface interface {
 	GetCustomResource(customResource string) (*olm.CRDDescription, error)
 	GetCSVWithCR(name string) (*olm.ClusterServiceVersion, error)
 	GetResourceSpecDefinition(group, version, kind string) (*spec.Schema, error)
+	GetCRDSpec(cr *olm.CRDDescription, resourceType string, resourceName string) (*spec.Schema, error)
+	GetRestMappingFromUnstructured(unstructured.Unstructured) (*meta.RESTMapping, error)
+	GetOperatorGVRList() ([]meta.RESTMapping, error)
 
 	// pods.go
 	WaitAndGetPodWithEvents(selector string, desiredPhase corev1.PodPhase, waitMessage string) (*corev1.Pod, error)
@@ -96,6 +107,22 @@ type ClientInterface interface {
 	GetPodUsingComponentName(componentName string) (*corev1.Pod, error)
 	GetOnePodFromSelector(selector string) (*corev1.Pod, error)
 	GetPodLogs(podName, containerName string, followLog bool) (io.ReadCloser, error)
+
+	// projects.go
+	CreateNewProject(projectName string, wait bool) error
+	DeleteProject(name string, wait bool) error
+	GetCurrentProjectName() string
+	GetProject(projectName string) (*projectv1.Project, error)
+	IsProjectSupported() (bool, error)
+	ListProjectNames() ([]string, error)
+
+	// routes.go
+	IsRouteSupported() (bool, error)
+	GetRoute(name string) (*routev1.Route, error)
+	CreateRoute(name string, serviceName string, portNumber intstr.IntOrString, labels map[string]string, secureURL bool, path string, ownerReference metav1.OwnerReference) (*routev1.Route, error)
+	DeleteRoute(name string) error
+	ListRoutes(labelSelector string) ([]routev1.Route, error)
+	GetOneRouteFromSelector(selector string) (*routev1.Route, error)
 
 	// secrets.go
 	CreateTLSSecret(tlsCertificate []byte, tlsPrivKey []byte, objectMeta metav1.ObjectMeta) (*corev1.Secret, error)
@@ -115,6 +142,9 @@ type ClientInterface interface {
 	DeleteService(serviceName string) error
 	GetOneService(componentName, appName string) (*corev1.Service, error)
 	GetOneServiceFromSelector(selector string) (*corev1.Service, error)
+
+	// user.go
+	RunLogout(stdout io.Writer) error
 
 	// volumes.go
 	CreatePVC(pvc corev1.PersistentVolumeClaim) (*corev1.PersistentVolumeClaim, error)

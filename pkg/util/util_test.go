@@ -20,8 +20,8 @@ import (
 	"github.com/devfile/api/v2/pkg/apis/workspaces/v1alpha2"
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
-	"github.com/openshift/odo/pkg/testingutil/filesystem"
 	"github.com/pkg/errors"
+	"github.com/redhat-developer/odo/pkg/testingutil/filesystem"
 	corev1 "k8s.io/api/core/v1"
 )
 
@@ -1599,19 +1599,17 @@ func TestIsValidProjectDir(t *testing.T) {
 			}
 			defer os.RemoveAll(tmpDir)
 
-			for _, file := range tt.filesToCreate {
-				file := filepath.Join(tmpDir, file)
-				_, err := os.Create(file)
-				if err != nil {
-					t.Errorf("Error creating file %s. Err: %s", file, err)
+			for _, f := range tt.filesToCreate {
+				file := filepath.Join(tmpDir, f)
+				if _, e := os.Create(file); e != nil {
+					t.Errorf("Error creating file %s. Err: %s", file, e)
 				}
 			}
 
-			for _, dir := range tt.dirToCreate {
-				dir := filepath.Join(tmpDir, dir)
-				err := os.Mkdir(dir, os.FileMode(644))
-				if err != nil {
-					t.Errorf("Error creating dir %s. Err: %s", dir, err)
+			for _, d := range tt.dirToCreate {
+				dir := filepath.Join(tmpDir, d)
+				if e := os.Mkdir(dir, os.FileMode(644)); e != nil {
+					t.Errorf("Error creating dir %s. Err: %s", dir, e)
 				}
 			}
 
@@ -2620,7 +2618,7 @@ func TestGetGitOriginPath(t *testing.T) {
 
 	_, err = repoWithOrigin.CreateRemote(&config.RemoteConfig{
 		Name: "origin",
-		URLs: []string{"git@github.com:openshift/odo.git"},
+		URLs: []string{"git@github.com:redhat-developer/odo.git"},
 	})
 	if err != nil {
 		t.Errorf("unexpected error %v", err)
@@ -2640,7 +2638,7 @@ func TestGetGitOriginPath(t *testing.T) {
 
 	_, err = repoWithoutOrigin.CreateRemote(&config.RemoteConfig{
 		Name: "upstream",
-		URLs: []string{"git@github.com:openshift/odo.git"},
+		URLs: []string{"git@github.com:redhat-developer/odo.git"},
 	})
 	if err != nil {
 		t.Errorf("unexpected error %v", err)
@@ -2659,7 +2657,7 @@ func TestGetGitOriginPath(t *testing.T) {
 			args: args{
 				path: tempGitDirWithOrigin,
 			},
-			want: "git@github.com:openshift/odo.git",
+			want: "git@github.com:redhat-developer/odo.git",
 		},
 		{
 			name: "case 2: remote named origin doesn't exists",
@@ -2782,6 +2780,38 @@ func TestNamespaceKubernetesObjectWithTrim(t *testing.T) {
 
 			if len(got) > 63 {
 				t.Errorf("got = %s should be less than or equal to 63 characters", got)
+			}
+		})
+	}
+}
+
+func TestSafeGetBool(t *testing.T) {
+
+	tests := []struct {
+		name string
+		arg  *bool
+		want bool
+	}{
+		{
+			name: "case 1: nil pointer",
+			arg:  nil,
+			want: false,
+		},
+		{
+			name: "case 2: true",
+			arg:  GetBoolPtr(true),
+			want: true,
+		},
+		{
+			name: "case 3: false",
+			arg:  GetBoolPtr(false),
+			want: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := SafeGetBool(tt.arg); got != tt.want {
+				t.Errorf("SafeGetBool() = %v, want %v", got, tt.want)
 			}
 		})
 	}

@@ -3,9 +3,11 @@ package search
 import (
 	"fmt"
 
-	"github.com/openshift/odo/pkg/catalog"
-	"github.com/openshift/odo/pkg/odo/cli/catalog/util"
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/catalog"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+
+	"github.com/redhat-developer/odo/pkg/odo/cli/catalog/util"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
 	"github.com/spf13/cobra"
 )
 
@@ -16,10 +18,14 @@ var componentExample = `  # Search for a component
 
 // SearchComponentOptions encapsulates the options for the odo catalog describe service command
 type SearchComponentOptions struct {
-	searchTerm string
-	components []string
-	// generic context options common to all commands
+	// Context
 	*genericclioptions.Context
+
+	// Parameters
+	searchTerm string
+
+	// components matching the search query
+	components []string
 }
 
 // NewSearchComponentOptions creates a new SearchComponentOptions instance
@@ -28,30 +34,30 @@ func NewSearchComponentOptions() *SearchComponentOptions {
 }
 
 // Complete completes SearchComponentOptions after they've been created
-func (o *SearchComponentOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	o.Context, err = genericclioptions.NewContext(cmd)
+func (o *SearchComponentOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	o.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline))
 	if err != nil {
 		return err
 	}
 	o.searchTerm = args[0]
 
-	o.components, err = catalog.SearchComponent(o.Client, o.searchTerm)
+	o.components, err = catalog.SearchComponent(o.KClient, o.searchTerm)
 	return err
 }
 
 // Validate validates the SearchComponentOptions based on completed values
-func (o *SearchComponentOptions) Validate() (err error) {
+func (o *SearchComponentOptions) Validate() error {
 	if len(o.components) == 0 {
 		return fmt.Errorf("no component matched the query: %s", o.searchTerm)
 	}
 
-	return
+	return nil
 }
 
 // Run contains the logic for the command associated with SearchComponentOptions
-func (o *SearchComponentOptions) Run(cmd *cobra.Command) (err error) {
+func (o *SearchComponentOptions) Run() error {
 	util.DisplayComponents(o.components)
-	return
+	return nil
 }
 
 // NewCmdCatalogSearchComponent implements the odo catalog search component command

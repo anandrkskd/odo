@@ -2,13 +2,12 @@ package component
 
 import (
 	"fmt"
-	"path/filepath"
 
-	"github.com/openshift/odo/pkg/util"
-
-	"github.com/openshift/odo/pkg/odo/genericclioptions"
-	odoutil "github.com/openshift/odo/pkg/odo/util"
-	"github.com/openshift/odo/pkg/odo/util/completion"
+	"github.com/redhat-developer/odo/pkg/odo/cmdline"
+	"github.com/redhat-developer/odo/pkg/odo/genericclioptions"
+	"github.com/redhat-developer/odo/pkg/odo/util"
+	odoutil "github.com/redhat-developer/odo/pkg/odo/util"
+	"github.com/redhat-developer/odo/pkg/odo/util/completion"
 	"github.com/spf13/cobra"
 )
 
@@ -22,20 +21,19 @@ type ComponentOptions struct {
 }
 
 // Complete completes component options
-func (co *ComponentOptions) Complete(name string, cmd *cobra.Command, args []string) (err error) {
-	context := genericclioptions.GetContextFlagValue(cmd)
-	devfilePath := filepath.Join(context, devFile)
-	if util.CheckPathExists(devfilePath) {
-		co.Context, err = genericclioptions.NewDevfileContext(cmd)
-	} else {
-		co.Context, err = genericclioptions.NewContext(cmd)
-	}
+func (co *ComponentOptions) Complete(name string, cmdline cmdline.Cmdline, args []string) (err error) {
+	co.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline))
 	if err != nil {
-		co.Context = genericclioptions.NewOfflineDevfileContext(cmd)
-		err = nil
+		co.Context, err = genericclioptions.New(genericclioptions.NewCreateParameters(cmdline).IsOffline())
+		if err != nil {
+			return err
+		}
 	}
 
-	co.componentName = co.Context.Component(args...)
+	co.componentName, err = co.Context.Component(args...)
+	if err != nil {
+		return nil
+	}
 	return
 }
 
@@ -83,6 +81,6 @@ func NewCmdComponent(name, fullName string) *cobra.Command {
 // AddComponentFlag adds a `component` flag to the given cobra command
 // Also adds a completion handler to the flag
 func AddComponentFlag(cmd *cobra.Command) {
-	cmd.Flags().String(genericclioptions.ComponentFlagName, "", "Component, defaults to active component.")
+	cmd.Flags().String(util.ComponentFlagName, "", "Component, defaults to active component.")
 	completion.RegisterCommandFlagHandler(cmd, "component", completion.ComponentNameCompletionHandler)
 }
