@@ -3,6 +3,7 @@ package devfile
 import (
 	"path"
 	"path/filepath"
+	"runtime"
 
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
@@ -24,29 +25,35 @@ var _ = Describe("odo devfile build-images command tests", func() {
 	})
 
 	When("using a devfile.yaml containing an Image component", func() {
-
+		var context string
 		BeforeEach(func() {
 			helper.CopyExample(filepath.Join("source", "nodejs"), commonVar.Context)
 			helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "nodejs", "devfile-outerloop.yaml"), path.Join(commonVar.Context, "devfile.yaml"))
 			helper.Cmd("odo", "create").ShouldPass()
-
+			if runtime.GOOS == "darwin" {
+				context = filepath.Join("/private", commonVar.Context)
+			}
 		})
 		It("should run odo build-images without push", func() {
 			stdout := helper.Cmd("odo", "build-images").AddEnv("PODMAN_CMD=echo").ShouldPass().Out()
-			Expect(stdout).To(ContainSubstring("build -t quay.io/unknown-account/myimage -f " + filepath.Join(commonVar.Context, "Dockerfile ") + commonVar.Context))
+			Expect(stdout).To(ContainSubstring("build -t quay.io/unknown-account/myimage -f " + filepath.Join(context, "Dockerfile ") + commonVar.Context))
 		})
 
 		It("should run odo build-images --push", func() {
 			stdout := helper.Cmd("odo", "build-images", "--push").AddEnv("PODMAN_CMD=echo").ShouldPass().Out()
-			Expect(stdout).To(ContainSubstring("build -t quay.io/unknown-account/myimage -f " + filepath.Join(commonVar.Context, "Dockerfile ") + commonVar.Context))
+			Expect(stdout).To(ContainSubstring("build -t quay.io/unknown-account/myimage -f " + filepath.Join(context, "Dockerfile ") + commonVar.Context))
 			Expect(stdout).To(ContainSubstring("push quay.io/unknown-account/myimage"))
 		})
 	})
 
 	When("using a devfile.yaml containing an Image component with Dockerfile args", func() {
+		var context string
 		BeforeEach(func() {
+			if runtime.GOOS == "darwin" {
+				context = filepath.Join("/private", commonVar.Context)
+			}
 			helper.CopyExample(filepath.Join("source", "nodejs"), commonVar.Context)
-			helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "nodejs", "devfile-outerloop-args.yaml"), path.Join(commonVar.Context, "devfile.yaml"))
+			helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "nodejs", "devfile-outerloop-args.yaml"), filepath.Join(context, "devfile.yaml"))
 			helper.Cmd("odo", "create").ShouldPass()
 		})
 

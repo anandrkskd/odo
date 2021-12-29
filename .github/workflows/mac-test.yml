@@ -5,7 +5,7 @@
 # 2. Setup secrets in your repository: IBM_CLOUD_API_KEY, IBM_CLOUD_OPENSHIFT_CLUSTER_ENDPOINT and KUBE_CLUSTER_ID
 # 3. Change the values for the IBM_CLOUD_REGION
 
-name: Build and Test on IKS
+name: Build and Test on mac
 
 on:
   push:
@@ -23,7 +23,6 @@ env:
   IBM_CLOUD_API_KEY: ${{ secrets.IBM_CLOUD_API_KEY }}
   IBM_CLOUD_REGION: eu-de
   OPENSHIFT_CLUSTER_ENDPOINT: ${{ secrets.IBM_CLOUD_OPENSHIFT_CLUSTER_ENDPOINT }}
-  KUBE_CLUSTER_ID: ${{ secrets.IBM_CLOUD_KUBE_CLUSTER_ID }}
 
 jobs:
   integration-tests-openshift:

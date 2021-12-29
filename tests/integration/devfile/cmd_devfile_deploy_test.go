@@ -3,6 +3,7 @@ package devfile
 import (
 	"path"
 	"path/filepath"
+	"runtime"
 
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
@@ -24,11 +25,14 @@ var _ = Describe("odo devfile deploy command tests", func() {
 	})
 
 	When("using a devfile.yaml containing a deploy command", func() {
-
+		var context string
 		BeforeEach(func() {
 			helper.CopyExample(filepath.Join("source", "nodejs"), commonVar.Context)
 			helper.CopyExampleDevFile(filepath.Join("source", "devfiles", "nodejs", "devfile-deploy.yaml"), path.Join(commonVar.Context, "devfile.yaml"))
 			helper.Cmd("odo", "create").ShouldPass()
+			if runtime.GOOS == "darwin" {
+				context = filepath.Join("/private", commonVar.Context)
+			}
 		})
 		AfterEach(func() {
 			helper.Cmd("odo", "delete", "-a").ShouldPass()
@@ -36,7 +40,7 @@ var _ = Describe("odo devfile deploy command tests", func() {
 		It("should run odo deploy", func() {
 			stdout := helper.Cmd("odo", "deploy").AddEnv("PODMAN_CMD=echo").ShouldPass().Out()
 			By("building and pushing image to registry", func() {
-				Expect(stdout).To(ContainSubstring("build -t quay.io/unknown-account/myimage -f " + filepath.Join(commonVar.Context, "Dockerfile ") + commonVar.Context))
+				Expect(stdout).To(ContainSubstring("build -t quay.io/unknown-account/myimage -f " + filepath.Join(context, "Dockerfile ") + context))
 				Expect(stdout).To(ContainSubstring("push quay.io/unknown-account/myimage"))
 			})
 			By("deploying a deployment with the built image", func() {
