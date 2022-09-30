@@ -1,11 +1,14 @@
 apiVersion: tekton.dev/v1beta1
 kind: Task
 metadata:
-  name: hello
+  name: show-readme
+  description: Read and display README file.
 spec:
+  workspaces:
+  - name: source
   steps:
-    - name: say-hello
-      image: registry.access.redhat.com/ubi8/ubi
-      command:
-        - /bin/bash
-      args: ['-c', 'echo Hello World']
+  - name: read
+    image: alpine:latest
+    script: | 
+      #!/usr/bin/env sh
+      cat $(workspaces.source.path)/README.md
