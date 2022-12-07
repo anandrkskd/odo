@@ -23,7 +23,7 @@ func runningCmd(cmd *exec.Cmd) string {
 	prog := filepath.Base(cmd.Path)
 	var env []string
 	for _, e := range cmd.Env {
-		if strings.HasPrefix(e, "ODO_") || e == TelemetryCaller {
+		if strings.HasPrefix(e, "ODO_") || e == TelemetryCaller && e != "ODO_ROBOT_KEY" {
 			env = append(env, e)
 		}
 	}
