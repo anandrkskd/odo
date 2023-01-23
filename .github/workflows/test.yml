@@ -14,16 +14,5 @@ jobs:
       with:
         ref: main
 
-    - name: git log for main
-      run: |
-        git log -n 1
-        sed -i 's/odo-test-openshift/odo-test-kubernetes-stage/g' scripts/ansible/kubernetes-cluster/vars.yml
-        cat scripts/ansible/kubernetes-cluster/vars.yml
-
-    - name: Checkout
-      uses: actions/checkout@v3
-    
-    - name: git log for PR
-      run: |
-        git log -n 1
-        cat scripts/ansible/kubernetes-cluster/vars.yml
+    - name: run
+      run: echo ${{ vars.PODMAN_VAR }}
