@@ -15,4 +15,8 @@ jobs:
         ref: main
 
     - name: run
-      run: echo ${{ vars.PODMAN_VAR }}
+      env:
+        HELLO:  ${{ vars.PODMAN_VAR }}
+      run: |
+        echo ${{ vars.PODMAN_VAR }}
+        echo ----- $HELLO -----
