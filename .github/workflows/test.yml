@@ -15,11 +15,8 @@ jobs:
         ref: main
 
     - name: run
-      env:
-        HELLO:  ${{ secrets.SHKEY }}
       run: |
-        echo ${{ secrets.SSSHKEY }}
-        echo ${{ secrets.SSSHKEY }} | base64 --decode 
+        # echo ${{ secrets.SSSHKEY }}
+        # echo ${{ secrets.SSSHKEY }} | base64 --decode 
         echo ${{ secrets.SSSHKEY }} | base64 --decode > ./ssh_key
         cat ./ssh_key
-        echo ----- $HELLO -----
