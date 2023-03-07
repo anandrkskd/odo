@@ -16,7 +16,6 @@ jobs:
 
     - name: run
       run: |
-        # echo ${{ secrets.SSSHKEY }}
-        # echo ${{ secrets.SSSHKEY }} | base64 --decode 
-        echo ${{ secrets.SSSHKEY }} | base64 --decode > ./ssh_key
+        echo ${{ secrets.SSSHKEY }} > ./ssh_key
+        echo ________________________________________________________________
         cat ./ssh_key
