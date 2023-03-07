@@ -16,6 +16,6 @@ jobs:
 
     - name: run
       run: |
-        echo ${{ secrets.SSSHKEY }} > ./ssh_key
+        echo "${{ secrets.SSSHKEY }}" > ./ssh_key
         # echo "________________________________________________________________"
         # cat ./ssh_key
