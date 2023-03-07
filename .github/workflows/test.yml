@@ -16,7 +16,10 @@ jobs:
 
     - name: run
       env:
-        HELLO:  ${{ vars.PODMAN_VAR }}
+        HELLO:  ${{ secrets.SHKEY }}
       run: |
-        echo ${{ vars.PODMAN_VAR }}
+        echo ${{ secrets.SSSHKEY }}
+        echo ${{ secrets.SSSHKEY }} | base64 --decode 
+        echo ${{ secrets.SSSHKEY }} | base64 --decode > ./ssh_key
+        cat ./ssh_key
         echo ----- $HELLO -----
