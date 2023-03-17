@@ -6,9 +6,19 @@ metadata:
 spec:
   serviceAccountName: tekton-triggers-example-sa
   triggers:
-    - name: foo-trig
-      bindings:
-        - ref: pipeline-binding
-        - ref: message-binding
+  - name: trigger-1
+    interceptors:
+      - github:
+          eventTypes: ["pull_request"]
+    bindings:
+      - name: pipeline-binding
+        ref:  pipeline-binding
+      - name: message-binding
+        spec:
+            params:
+              - name: message
+                value: Hello from the Triggers EventListener!
+    template:
+      name: pipeline-template
       template:
         ref: pipeline-template
